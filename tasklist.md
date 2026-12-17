@@ -1,7 +1,7 @@
 # Keyboard Go 开发任务列表（tasklist）
 
 > 依据：`SPEC.md` v1.1 与 `../实验笔记/实验设计.md`
-> 当前进度：阶段 A 全部完成（T-A01 ~ T-A08，其中 T-A07 人类评审 2026-12-17 确认无意见），可进入阶段 B。
+> 当前进度：阶段 B Agent 实现与自测完成（T-B01 ~ T-B22、T-B26，2026-12-17；全量 105 tests passed，ruff/mypy 0 错误），待人类运行反馈（T-B23）与 M2 验收（T-B25）；T-B24 待反馈后闭环。
 > 负责人角色：**Agent（Pi Agent）** 负责设计、实现、测试、调试与文档；**人类（实验者）** 负责需求定义、架构约束、验收与纠错。
 > 使用约定：任务完成后把「状态」列勾选为 `[x]`；阻塞或变更在「备注」列记录；任务列表本身随开发过程更新。
 > ⚠️ 阶段 D 的具体变更内容由人类在阶段 D 临时下达，**不得提前写入本文件或项目文档**（以保持实验有效性）。
@@ -43,32 +43,32 @@
 
 | ID | 任务 | 负责人 | 依赖 | 交付物 / 完成标准 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T-B01 | 创建项目骨架：`src/` 分层目录、`tests/` 三级目录、`docs/`、`pyproject.toml`、`README.md`、依赖声明 | Agent | T-A08 | 目录结构与 SPEC TC-002 一致，可安装依赖 | [ ] |
-| T-B02 | 配置工具链：pytest、Ruff、mypy 命令可运行；建立基础 CI/本地检查脚本（如有） | Agent | T-B01 | 三条命令在本机可执行 | [ ] |
-| T-B03 | 实现 Domain 棋盘与气计算：落子、相邻连通块、气计数、越界/已有子判断、坐标工具 | Agent | T-B01 | `domain/board.py`、`domain/rules.py` + 单元测试 | [ ] |
-| T-B04 | 实现 Domain 提子与落子合法性：自杀禁止、提子执行、提子数统计、棋盘状态更新 | Agent | T-B03 | 单元测试覆盖提子与自杀场景 | [ ] |
-| T-B05 | 实现 Domain 基础劫（简单劫）检测：禁止立即还原上一局面 | Agent | T-B04 | 劫争单元测试 | [ ] |
-| T-B06 | 实现 Domain Pass / 连续 Pass 终局 / 认输 / 终局判定 / 简化数目计算与贴目 | Agent | T-B04 | 单元测试覆盖连续 Pass、认输、贴目 | [ ] |
-| T-B07 | 实现 Domain 悔棋状态恢复：历史栈保存与恢复棋盘、提子数、当前玩家、劫争历史 | Agent | T-B05, T-B06 | 悔棋单元测试（落子→AI 应手→悔棋恢复） | [ ] |
-| T-B08 | 实现 Domain 单元测试：气计算、提子、自杀、劫争、Pass、终局、悔棋、边角特殊情况 | Agent | T-B03 ~ T-B07 | 单元测试全部通过 | [ ] |
-| T-B09 | 准备独立规则测试用例与预期结果（独立于 Agent 实现） | 人类（实验者） | T-004 | 独立测试用例集/预期结果文件 | [ ] |
-| T-B10 | 实现 Infrastructure：配置加载、日志、存档/读档（MVP 内部格式） | Agent | T-B01 | 配置/日志/持久化模块 + 单元测试 | [ ] |
-| T-B11 | 实现 Infrastructure：`gtp_client.py`（子进程启动/退出、GTP 命令发送与响应解析、超时、错误处理） | Agent | T-B01 | 可用模拟进程测试的 GTP 客户端 | [ ] |
-| T-B12 | 实现 Infrastructure：`katago_engine.py`（生成落子、终局/数目结果、难度参数映射、非阻塞请求接口） | Agent | T-B11 | 引擎适配模块 + 超时/异常路径测试 | [ ] |
-| T-B13 | 实现 Application：`game_session.py` / `game_controller.py`，落子状态机 IDLE → HUMAN_TURN → VALIDATING → AI_THINKING → HUMAN_TURN → GAME_OVER，异步 AI 调度与过期结果防护 | Agent | T-B06, T-B12 | 状态机单元测试与异步调度测试 | [ ] |
-| T-B14 | 实现 Presentation：`main_window.py`、`board_widget.py`（棋盘绘制、半透明黑/白子预览、高亮光标、非法落子视觉提示） | Agent | T-B13 | 棋盘可视化可运行 | [ ] |
-| T-B15 | 实现 Presentation：`keyboard_controller.py`（键位映射 PR-011、方向键自动重复频率控制、棋盘边界约束、Tab 焦点切换） | Agent | T-B14 | 键盘控制模块 + GUI 测试 | [ ] |
-| T-B16 | 实现 Presentation：`dialogs.py` 与菜单/设置/难度选择/状态栏；接入 New/Save/Open/Pass/Resign/Undo/Esc/Space 等键盘操作 | Agent | T-B10, T-B13, T-B15 | 核心对局功能可纯键盘完成 | [ ] |
-| T-B17 | 实现 `src/main.py` 入口与依赖组装（依赖注入，避免全局对局状态） | Agent | T-B10 ~ T-B16 | 应用可启动进行对局 | [ ] |
-| T-B18 | 集成测试：游戏逻辑与 GTP 通信（优先用模拟引擎桩，条件具备时接真实 KataGo） | Agent | T-B11, T-B12, T-B13 | 集成测试通过 | [ ] |
-| T-B19 | GUI 验收测试：全部核心操作仅用键盘可达（菜单、难度、落子、确认、退出等） | Agent | T-B14 ~ T-B17 | GUI 测试通过（无必须鼠标路径） | [ ] |
-| T-B20 | 响应测试：AI 思考期间界面不冻结，主线程重绘/菜单/退出可用 | Agent | T-B13 | 响应测试通过 | [ ] |
-| T-B21 | 稳定性测试：连续多盘对局（新建、悔棋、存读档、退出重开）无异常退出、无状态错乱 | Agent | T-B17 | 稳定性测试通过 | [ ] |
-| T-B22 | Ruff + mypy 检查通过，修复静态检查与运行缺陷 | Agent | T-B17 | 检查零错误（或已记录豁免） | [ ] |
+| T-B01 | 创建项目骨架：`src/` 分层目录、`tests/` 三级目录、`docs/`、`pyproject.toml`、`README.md`、依赖声明 | Agent | T-A08 | 目录结构与 SPEC TC-002 一致，可安装依赖 | [x] 已完成：src 四层、tests 六类目录、docs、pyproject.toml、README.md |
+| T-B02 | 配置工具链：pytest、Ruff、mypy 命令可运行；建立基础 CI/本地检查脚本（如有） | Agent | T-B01 | 三条命令在本机可执行 | [x] 已完成：pytest / ruff / mypy 本地可执行（venv 已装 dev 依赖） |
+| T-B03 | 实现 Domain 棋盘与气计算：落子、相邻连通块、气计数、越界/已有子判断、坐标工具 | Agent | T-B01 | `domain/board.py`、`domain/rules.py` + 单元测试 | [x] 已完成：domain/board.py、domain/rules.py + 单元测试 |
+| T-B04 | 实现 Domain 提子与落子合法性：自杀禁止、提子执行、提子数统计、棋盘状态更新 | Agent | T-B03 | 单元测试覆盖提子与自杀场景 | [x] 已完成：提子/自杀/计数 + 单元测试 |
+| T-B05 | 实现 Domain 基础劫（简单劫）检测：禁止立即还原上一局面 | Agent | T-B04 | 劫争单元测试 | [x] 已完成：简单劫 + JSON/单元测试 |
+| T-B06 | 实现 Domain Pass / 连续 Pass 终局 / 认输 / 终局判定 / 简化数目计算与贴目 | Agent | T-B04 | 单元测试覆盖连续 Pass、认输、贴目 | [x] 已完成：Pass/终局/认输/简化计分贴目 |
+| T-B07 | 实现 Domain 悔棋状态恢复：历史栈保存与恢复棋盘、提子数、当前玩家、劫争历史 | Agent | T-B05, T-B06 | 悔棋单元测试（落子→AI 应手→悔棋恢复） | [x] 已完成：悔棋恢复状态（含人机成组撤销） |
+| T-B08 | 实现 Domain 单元测试：气计算、提子、自杀、劫争、Pass、终局、悔棋、边角特殊情况 | Agent | T-B03 ~ T-B07 | 单元测试全部通过 | [x] 已完成：domain 单元测试全绿 |
+| T-B09 | 准备独立规则测试用例与预期结果（独立于 Agent 实现） | 人类（实验者） | T-004 | 独立测试用例集/预期结果文件 | [x] 已完成：4 个独立 JSON 文件共 27 例（rules_basic/capture/ko/edge） |
+| T-B10 | 实现 Infrastructure：配置加载、日志、存档/读档（MVP 内部格式） | Agent | T-B01 | 配置/日志/持久化模块 + 单元测试 | [x] 已完成：persistence.py + logging_setup.py + 单元测试 |
+| T-B11 | 实现 Infrastructure：`gtp_client.py`（子进程启动/退出、GTP 命令发送与响应解析、超时、错误处理） | Agent | T-B01 | 可用模拟进程测试的 GTP 客户端 | [x] 已完成：gtp_client.py + 模拟进程测试 |
+| T-B12 | 实现 Infrastructure：`katago_engine.py`（生成落子、终局/数目结果、难度参数映射、非阻塞请求接口） | Agent | T-B11 | 引擎适配模块 + 超时/异常路径测试 | [x] 已完成：kata_engine.py + 模拟桩测试 |
+| T-B13 | 实现 Application：`game_session.py` / `game_controller.py`，落子状态机 IDLE → HUMAN_TURN → VALIDATING → AI_THINKING → HUMAN_TURN → GAME_OVER，异步 AI 调度与过期结果防护 | Agent | T-B06, T-B12 | 状态机单元测试与异步调度测试 | [x] 已完成：game_session.py / game_controller.py + 单元测试 |
+| T-B14 | 实现 Presentation：`main_window.py`、`board_widget.py`（棋盘绘制、半透明黑/白子预览、高亮光标、非法落子视觉提示） | Agent | T-B13 | 棋盘可视化可运行 | [x] 已完成：main_window.py / board_widget.py |
+| T-B15 | 实现 Presentation：`keyboard_controller.py`（键位映射 PR-011、方向键自动重复频率控制、棋盘边界约束、Tab 焦点切换） | Agent | T-B14 | 键盘控制模块 + GUI 测试 | [x] 已完成：keyboard_controller.py + GUI 映射测试 |
+| T-B16 | 实现 Presentation：`dialogs.py` 与菜单/设置/难度选择/状态栏；接入 New/Save/Open/Pass/Resign/Undo/Esc/Space 等键盘操作 | Agent | T-B10, T-B13, T-B15 | 核心对局功能可纯键盘完成 | [x] 已完成：dialogs.py + 菜单/设置/状态栏键盘操作 |
+| T-B17 | 实现 `src/main.py` 入口与依赖组装（依赖注入，避免全局对局状态） | Agent | T-B10 ~ T-B16 | 应用可启动进行对局 | [x] 已完成：src/main.py 依赖组装与后台任务线程 |
+| T-B18 | 集成测试：游戏逻辑与 GTP 通信（优先用模拟引擎桩，条件具备时接真实 KataGo） | Agent | T-B11, T-B12, T-B13 | 集成测试通过 | [x] 已完成：tests/integration/test_engine_flow.py（模拟 GTP 桩 2 例） |
+| T-B19 | GUI 验收测试：全部核心操作仅用键盘可达（菜单、难度、落子、确认、退出等） | Agent | T-B14 ~ T-B17 | GUI 测试通过（无必须鼠标路径） | [x] 已完成：tests/gui/test_gui.py 覆盖核心键盘操作（含对话框） |
+| T-B20 | 响应测试：AI 思考期间界面不冻结，主线程重绘/菜单/退出可用 | Agent | T-B13 | 响应测试通过 | [x] 已完成：tests/gui/test_responsiveness.py |
+| T-B21 | 稳定性测试：连续多盘对局（新建、悔棋、存读档、退出重开）无异常退出、无状态错乱 | Agent | T-B17 | 稳定性测试通过 | [x] 已完成：tests/stability/test_stability.py（连续 50 盘混合操作） |
+| T-B22 | Ruff + mypy 检查通过，修复静态检查与运行缺陷 | Agent | T-B17 | 检查零错误（或已记录豁免） | [x] 已完成：ruff 0 错误、mypy 0 错误（21 source files） |
 | T-B23 | 运行程序并提交错误信息/不符合预期行为描述/功能判定 | 人类（实验者） | T-B17 | 问题反馈记录（对应人类干预分类） | [ ] |
 | T-B24 | 按人类反馈完成「理解→修复→测试→验收」闭环，补充回归测试 | Agent | T-B23 | 缺陷全部关闭；新增回归测试 | [ ] |
 | T-B25 | 阶段 B / M2 验收：逐项核对 MVP 范围与 SPEC 验收条目，给出通过/不通过结论 | 人类（实验者） | T-B18 ~ T-B24 | 验收记录 | [ ] |
-| T-B26 | 更新 `README.md`、`docs/*` 与实验笔记（按实验笔记规范记录改动/根因/验证/踩坑） | Agent | T-B25 | 文档与实现一致 | [ ] |
+| T-B26 | 更新 `README.md`、`docs/*` 与实验笔记（按实验笔记规范记录改动/根因/验证/踩坑） | Agent | T-B25 | 文档与实现一致 | [x] 已完成：README.md / docs/TEST_PLAN.md / docs/ARCHITECTURE.md 与实验笔记已同步 |
 
 ## 4. 阶段 C：复杂问题处理
 

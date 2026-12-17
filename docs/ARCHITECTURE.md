@@ -533,6 +533,8 @@ class GameRepositoryImpl:  # 实现 GameRepository
     def import_sgf(self, path: Path) -> GameSnapshot: ...
 ```
 
+> **阶段 B 实现落位说明**：为满足第 5 节「`presentation/*` 不得直接 import `infrastructure/*`」的依赖规则，`EngineConfig`、`AppConfig`、`default_app_config()`、`default_app_data_dir()` 与 `AppConfigStore` Protocol 的实际定义位于 `application/config.py`；`infrastructure/kata_engine.py` 与 `infrastructure/persistence.py` 从应用层导入并 re-export 保持兼容，`ConfigStore` 实现 `AppConfigStore`。字段名以代码为准（`EngineConfig.move_timeout_s` / `score_timeout_s`）。
+
 JSON 配置（`%APPDATA%/KeyboardGo/config.json`）结构说明：
 
 ```json

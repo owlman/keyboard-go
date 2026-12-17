@@ -1,0 +1,279 @@
+{
+  "schema_version": 1,
+  "name": "rules_edge",
+  "description": "边界、19 路棋盘、Pass 终局、认输与终局后操作",
+  "rule_variants": [
+    "simple_ko"
+  ],
+  "cases": [
+    {
+      "id": "board19_basic_and_liberties",
+      "description": "19 路棋盘角落与边星位落子后的气数",
+      "board_size": 19,
+      "komi": 7.5,
+      "stones": [
+        {
+          "point": [
+            0,
+            0
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            0,
+            3
+          ],
+          "player": "white"
+        }
+      ],
+      "to_play": "black",
+      "moves": [
+        {
+          "player": "black",
+          "point": [
+            18,
+            18
+          ]
+        }
+      ],
+      "expect": {
+        "final": {
+          "board_size": 19,
+          "next_player": "white",
+          "stones": [
+            {
+              "point": [
+                0,
+                0
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                0,
+                3
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                18,
+                18
+              ],
+              "player": "black"
+            }
+          ],
+          "liberties": [
+            {
+              "point": [
+                0,
+                0
+              ],
+              "count": 2
+            },
+            {
+              "point": [
+                0,
+                3
+              ],
+              "count": 3
+            },
+            {
+              "point": [
+                18,
+                18
+              ],
+              "count": 2
+            }
+          ],
+          "empty_points_checked": [
+            [
+              9,
+              9
+            ]
+          ],
+          "captures": {
+            "black": 0,
+            "white": 0
+          },
+          "last_move": {
+            "player": "black",
+            "point": [
+              18,
+              18
+            ]
+          },
+          "passes": 0,
+          "status": "active"
+        }
+      }
+    },
+    {
+      "id": "single_pass_stays_active",
+      "description": "单次 Pass 后对局仍进行，连续 Pass 计数为 1",
+      "board_size": 9,
+      "stones": [],
+      "moves": [
+        {
+          "player": "black",
+          "point": null
+        }
+      ],
+      "expect": {
+        "final": {
+          "board_size": 9,
+          "next_player": "white",
+          "stones": [],
+          "last_move": {
+            "player": "black",
+            "point": null
+          },
+          "passes": 1,
+          "move_number": 1,
+          "status": "active"
+        }
+      }
+    },
+    {
+      "id": "two_passes_finish",
+      "description": "连续两次 Pass 后对局结束",
+      "board_size": 9,
+      "stones": [],
+      "moves": [
+        {
+          "player": "black",
+          "point": null
+        },
+        {
+          "player": "white",
+          "point": null
+        }
+      ],
+      "expect": {
+        "final": {
+          "board_size": 9,
+          "next_player": "black",
+          "stones": [],
+          "last_move": {
+            "player": "white",
+            "point": null
+          },
+          "passes": 2,
+          "move_number": 2,
+          "status": "finished",
+          "result": null
+        }
+      }
+    },
+    {
+      "id": "pass_then_stone_resets_passes",
+      "description": "Pass 后对方落子，连续 Pass 计数重置为 0",
+      "board_size": 9,
+      "stones": [],
+      "moves": [
+        {
+          "player": "black",
+          "point": null
+        },
+        {
+          "player": "white",
+          "point": [
+            4,
+            4
+          ]
+        }
+      ],
+      "expect": {
+        "final": {
+          "board_size": 9,
+          "next_player": "black",
+          "stones": [
+            {
+              "point": [
+                4,
+                4
+              ],
+              "player": "white"
+            }
+          ],
+          "last_move": {
+            "player": "white",
+            "point": [
+              4,
+              4
+            ]
+          },
+          "passes": 0,
+          "move_number": 2,
+          "status": "active"
+        }
+      }
+    },
+    {
+      "id": "resign_black",
+      "description": "黑认输，白胜，reason=resign",
+      "board_size": 9,
+      "stones": [],
+      "to_play": "black",
+      "moves": [
+        {
+          "action": "resign",
+          "player": "black"
+        }
+      ],
+      "expect": {
+        "final": {
+          "board_size": 9,
+          "next_player": "black",
+          "stones": [],
+          "last_move": null,
+          "passes": 0,
+          "status": "finished",
+          "result": {
+            "winner": "white",
+            "reason": "resign"
+          }
+        }
+      }
+    },
+    {
+      "id": "resign_after_game_over",
+      "description": "终局后认输非法",
+      "board_size": 9,
+      "stones": [],
+      "moves": [
+        {
+          "player": "black",
+          "point": null
+        },
+        {
+          "player": "white",
+          "point": null
+        },
+        {
+          "action": "resign",
+          "player": "black"
+        }
+      ],
+      "expect": {
+        "error": {
+          "at_move": 2,
+          "legal": false,
+          "reason": "game_over"
+        },
+        "final": {
+          "board_size": 9,
+          "next_player": "black",
+          "stones": [],
+          "last_move": {
+            "player": "white",
+            "point": null
+          },
+          "passes": 2,
+          "status": "finished"
+        }
+      }
+    }
+  ]
+}

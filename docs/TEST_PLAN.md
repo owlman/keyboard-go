@@ -186,6 +186,14 @@ tests/
 
 > 上述数量为最低要求；阶段 B 可按需增加用例，但每个新增用例必须保持预期独立手写。
 
+### 4.4 阶段 B 实现说明（与上表 schema 的对应关系）
+
+- 加载器：`tests/unit/domain/test_rules_json_cases.py`，校验顶层字段白名单（`schema_version`/`name`/`description`/`rule_variants`/`cases`）、case 字段白名单（`id`/`description`/`board_size`/`komi`/`stones`/`setup_moves`/`to_play`/`moves`/`expect`）、`expect.error` 字段（`at_move`/`legal`/`reason`）与 `moves[i].expect` 字段（`legal`/`reason`）。
+- `to_play`：可选，静态摆子后的当前行棋方，缺省 `black`。
+- `expect.final` 支持字段：`board_size`、`next_player`、`stones`、`empty_points_checked`、`captures`、`last_move`、`passes`、`move_number`、`status`、`result`、`komi`、`liberties`（`liberties` 为 `[{point, count}]`）。
+- 阶段 B 已落地 4 个独立 JSON 文件（`rules_basic.json` / `rules_capture.json` / `rules_ko.json` / `rules_edge.json`，共 27 例）；`rules_superko.json` 按计划在阶段 C 启用。
+- 集成测试 `tests/integration/test_engine_flow.py` 使用模拟 GTP 传输桩验证 Controller + KataGoEngine 全链路，不依赖本机安装 KataGo。
+
 ## 5. 各测试层详细计划
 
 ### 5.1 Domain 单元测试（`tests/domain/`）

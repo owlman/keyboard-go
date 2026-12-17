@@ -1,0 +1,669 @@
+{
+  "schema_version": 1,
+  "name": "rules_ko",
+  "description": "简单劫：立即回提非法、劫材后回提合法、Pass 后的回提行为与非法状态不变",
+  "rule_variants": [
+    "simple_ko"
+  ],
+  "cases": [
+    {
+      "id": "ko_immediate_recapture_illegal",
+      "description": "黑提劫后白立即回提非法，棋盘与提子数保持黑提劫后的状态",
+      "board_size": 5,
+      "stones": [
+        {
+          "point": [
+            0,
+            2
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            1
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            3
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            2
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            1
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            3
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            3,
+            2
+          ],
+          "player": "white"
+        }
+      ],
+      "moves": [
+        {
+          "player": "black",
+          "point": [
+            2,
+            2
+          ]
+        },
+        {
+          "player": "white",
+          "point": [
+            1,
+            2
+          ]
+        }
+      ],
+      "expect": {
+        "error": {
+          "at_move": 1,
+          "legal": false,
+          "reason": "ko"
+        },
+        "final": {
+          "board_size": 5,
+          "next_player": "white",
+          "stones": [
+            {
+              "point": [
+                0,
+                2
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                1
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                3
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                2,
+                2
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                2,
+                1
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                2,
+                3
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                3,
+                2
+              ],
+              "player": "white"
+            }
+          ],
+          "empty_points_checked": [
+            [
+              1,
+              2
+            ]
+          ],
+          "captures": {
+            "black": 1,
+            "white": 0
+          },
+          "last_move": {
+            "player": "black",
+            "point": [
+              2,
+              2
+            ]
+          },
+          "passes": 0,
+          "status": "active"
+        }
+      }
+    },
+    {
+      "id": "ko_recapture_after_ko_threat_exchange",
+      "description": "黑提劫后白在别处走一手、黑应一手，白再回提合法",
+      "board_size": 5,
+      "stones": [
+        {
+          "point": [
+            0,
+            2
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            1
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            3
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            2
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            1
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            3
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            3,
+            2
+          ],
+          "player": "white"
+        }
+      ],
+      "moves": [
+        {
+          "player": "black",
+          "point": [
+            2,
+            2
+          ]
+        },
+        {
+          "player": "white",
+          "point": [
+            4,
+            4
+          ]
+        },
+        {
+          "player": "black",
+          "point": [
+            4,
+            0
+          ]
+        },
+        {
+          "player": "white",
+          "point": [
+            1,
+            2
+          ]
+        }
+      ],
+      "expect": {
+        "final": {
+          "board_size": 5,
+          "next_player": "black",
+          "stones": [
+            {
+              "point": [
+                0,
+                2
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                1
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                3
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                4,
+                0
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                2
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                2,
+                1
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                2,
+                3
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                3,
+                2
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                4,
+                4
+              ],
+              "player": "white"
+            }
+          ],
+          "empty_points_checked": [
+            [
+              2,
+              2
+            ]
+          ],
+          "captures": {
+            "black": 1,
+            "white": 1
+          },
+          "last_move": {
+            "player": "white",
+            "point": [
+              1,
+              2
+            ]
+          },
+          "passes": 0,
+          "status": "active"
+        }
+      }
+    },
+    {
+      "id": "ko_recapture_after_pass_and_tenuki",
+      "description": "黑提劫后白 Pass，黑在别处落子，白回提合法",
+      "board_size": 5,
+      "stones": [
+        {
+          "point": [
+            0,
+            2
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            1
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            3
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            2
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            1
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            3
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            3,
+            2
+          ],
+          "player": "white"
+        }
+      ],
+      "moves": [
+        {
+          "player": "black",
+          "point": [
+            2,
+            2
+          ]
+        },
+        {
+          "player": "white",
+          "point": null
+        },
+        {
+          "player": "black",
+          "point": [
+            4,
+            0
+          ]
+        },
+        {
+          "player": "white",
+          "point": [
+            1,
+            2
+          ]
+        }
+      ],
+      "expect": {
+        "final": {
+          "board_size": 5,
+          "next_player": "black",
+          "stones": [
+            {
+              "point": [
+                0,
+                2
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                1
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                3
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                4,
+                0
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                2
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                2,
+                1
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                2,
+                3
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                3,
+                2
+              ],
+              "player": "white"
+            }
+          ],
+          "empty_points_checked": [
+            [
+              2,
+              2
+            ]
+          ],
+          "captures": {
+            "black": 1,
+            "white": 1
+          },
+          "last_move": {
+            "player": "white",
+            "point": [
+              1,
+              2
+            ]
+          },
+          "passes": 0,
+          "move_number": 4,
+          "status": "active"
+        }
+      }
+    },
+    {
+      "id": "ko_illegal_recapture_state_unchanged",
+      "description": "非法回提后棋盘、提子数与最后一手均不变",
+      "board_size": 5,
+      "stones": [
+        {
+          "point": [
+            0,
+            2
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            1
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            3
+          ],
+          "player": "black"
+        },
+        {
+          "point": [
+            1,
+            2
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            1
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            2,
+            3
+          ],
+          "player": "white"
+        },
+        {
+          "point": [
+            3,
+            2
+          ],
+          "player": "white"
+        }
+      ],
+      "moves": [
+        {
+          "player": "black",
+          "point": [
+            2,
+            2
+          ]
+        },
+        {
+          "player": "white",
+          "point": [
+            1,
+            2
+          ],
+          "expect": {
+            "legal": false,
+            "reason": "ko"
+          }
+        },
+        {
+          "player": "black",
+          "point": [
+            1,
+            2
+          ]
+        }
+      ],
+      "expect": {
+        "error": {
+          "at_move": 2,
+          "legal": false,
+          "reason": "wrong_turn"
+        },
+        "final": {
+          "board_size": 5,
+          "next_player": "white",
+          "stones": [
+            {
+              "point": [
+                0,
+                2
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                1
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                1,
+                3
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                2,
+                2
+              ],
+              "player": "black"
+            },
+            {
+              "point": [
+                2,
+                1
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                2,
+                3
+              ],
+              "player": "white"
+            },
+            {
+              "point": [
+                3,
+                2
+              ],
+              "player": "white"
+            }
+          ],
+          "empty_points_checked": [
+            [
+              1,
+              2
+            ]
+          ],
+          "captures": {
+            "black": 1,
+            "white": 0
+          },
+          "last_move": {
+            "player": "black",
+            "point": [
+              2,
+              2
+            ]
+          },
+          "status": "active"
+        }
+      }
+    }
+  ]
+}

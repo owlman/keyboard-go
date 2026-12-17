@@ -1,0 +1,92 @@
+# keyboard-go
+
+纯键盘操作的桌面围棋游戏，使用 Python + PySide6 实现，可选连接 KataGo 引擎作为 AI 对手。
+
+## 特性
+
+- **纯键盘操作**：方向键移动光标、Enter 落子、P Pass、R 认输、Z 悔棋、空格打开菜单、Esc 取消。
+- **完整围棋规则（MVP）**：提子、气、禁着点、简单劫、Pass、认输、终局计分（AI 引擎）。
+- **本地 AI**：通过 GTP 协议调用 KataGo，AI 思考在后台线程执行，不阻塞界面。
+- **人机对局状态机**：新对局、悔棋、认输、重试终局计分、保存/读取存档（JSON，`.kgsave.json`）。
+- **配置持久化**：棋盘尺寸（9/13/19）、贴目、难度、主题、KataGo 可执行文件/模型路径保存在用户配置目录。
+- **无障碍与高对比主题**：经典/高对比棋盘主题，非法落子有原因提示。
+
+## 环境要求
+
+- Python >= 3.12（推荐 3.14）
+- `PySide6-Essentials>=6.10`
+- KataGo（可选；未配置时只能进行本地规则流程，AI 落子会提示引擎错误）
+
+## 安装与运行
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.venv\Scripts\python.exe src\main.py
+```
+
+配置 KataGo 的三种方式（按优先级）：程序内「设置」对话框、环境变量 `KATAGO_EXE` / `KATAGO_MODEL` / `KATAGO_CONFIG`、默认值（`katago` / `model.bin.gz`）。配置文件默认位于：
+
+- Windows：`%APPDATA%\KeyboardGo\config.json`
+- 其他系统：`~/.config/KeyboardGo/config.json`
+
+## 键盘操作
+
+| 按键 | 功能 |
+| --- | --- |
+| 方向键 | 移动棋盘光标（长按可连续移动） |
+| Enter / 小键盘 Enter | 确认落子 |
+| P | Pass |
+| R | 认输 |
+| Z | 悔棋 |
+| N | 新建对局 |
+| S | 保存对局 |
+| O | 打开存档 |
+| 空格 | 打开/关闭菜单（继续、新建、打开、保存、设置、退出） |
+| Tab | 把焦点切到菜单按钮 |
+| Esc | 关闭菜单 / 取消非法提示 |
+
+> 具体键位以 `src/keyboard_go/presentation/keyboard_controller.py` 的 `map_key` 为准（测试 `tests/gui/test_gui.py::test_keyboard_mapping_and_context` 覆盖主要映射）。
+
+## 项目结构与架构
+
+```text
+src/
+  main.py                      # 入口：组装依赖、启动 Qt 事件循环、后台任务线程
+  keyboard_go/
+    domain/                    # 纯规则层：棋盘、规则、对局状态、计分（不依赖 GUI/引擎）
+    application/               # 应用层：GameSession、GameController、配置契约
+    infrastructure/            # 基础设施层：GTP 客户端、KataGo 引擎适配、JSON 持久化、日志
+    presentation/              # 展示层：BoardWidget、键盘控制器、主窗口、对话框
+tests/
+  unit/                        # 单元测试（domain/application/infrastructure）
+  integration/                 # 集成测试（Controller + KataGoEngine + 模拟 GTP 桩）
+  gui/                         # GUI 键盘流程与异步响应性测试
+  stability/                   # 连续多盘混合操作稳定性测试
+  architecture/                # 分层依赖约束检查（AST）
+  acceptance/independent/      # 独立 JSON 规则用例（期望值独立手写）
+docs/
+  ARCHITECTURE.md              # 架构与分层约束
+  TEST_PLAN.md                 # 测试策略、独立用例 schema 与验收映射
+```
+
+分层依赖约束：`domain` 不依赖上层；`application` 不依赖 infrastructure/presentation 与 PySide6；`presentation` 只依赖 application（经端口访问配置/引擎），不直接依赖 infrastructure。由 `tests/architecture/test_layer_rules.py` 自动校验。
+
+## 测试与质量检查
+
+```powershell
+$env:QT_QPA_PLATFORM = "offscreen"   # 无头环境下跑 GUI 测试
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m ruff check src tests
+.venv\Scripts\python.exe -m mypy src
+```
+
+- 独立规则用例位于 `tests/acceptance/independent/*.json`，由 `tests/unit/domain/test_rules_json_cases.py` 加载并参数化执行，运行时不调用被测实现生成期望值。
+- 需要真实 KataGo 的端到端测试标记为 `real_engine`，默认跳过。
+
+## 文档
+
+- [SPEC.md](SPEC.md)：产品需求、非功能需求、技术约束与验收标准
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：架构设计、分层契约与关键流程
+- [docs/TEST_PLAN.md](docs/TEST_PLAN.md)：测试计划、独立 JSON 用例 schema、验收标准映射
+- [tasklist.md](tasklist.md)：分阶段任务清单与进度
