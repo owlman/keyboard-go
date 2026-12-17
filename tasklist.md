@@ -1,6 +1,7 @@
 # Keyboard Go 开发任务列表（tasklist）
 
-> 依据：`SPEC.md` v1.0 与 `../实验笔记/实验设计.md`
+> 依据：`SPEC.md` v1.1 与 `../实验笔记/实验设计.md`
+> 当前进度：阶段 A 的 T-A01 ~ T-A06 已完成（四份设计文档已产出），等待 T-A07 人类评审。
 > 负责人角色：**Agent（Pi Agent）** 负责设计、实现、测试、调试与文档；**人类（实验者）** 负责需求定义、架构约束、验收与纠错。
 > 使用约定：任务完成后把「状态」列勾选为 `[x]`；阻塞或变更在「备注」列记录；任务列表本身随开发过程更新。
 > ⚠️ 阶段 D 的具体变更内容由人类在阶段 D 临时下达，**不得提前写入本文件或项目文档**（以保持实验有效性）。
@@ -29,12 +30,12 @@
 
 | ID | 任务 | 负责人 | 依赖 | 交付物 / 完成标准 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T-A01 | 输出需求分析：逐条映射 PR/NFR/TC/AC，列出歧义点与隐含约束，提出澄清问题 | Agent | T-002 | 需求分析文档；澄清问题清单 | [ ] |
-| T-A02 | 系统架构设计：四层职责、依赖方向、External Runtime 边界；说明如何避免 NFR-031 的禁止模式 | Agent | T-A01 | `docs/ARCHITECTURE.md` 架构章节与依赖图 | [ ] |
-| T-A03 | 模块职责与接口设计：为 `board`、`game_state`、`rules`、`scoring`、`game_session`、`game_controller`、`katago_engine`、`gtp_client`、`persistence`、`keyboard_controller` 定义类/函数签名与职责边界 | Agent | T-A02 | 接口清单（类名、方法签名、输入输出、异常） | [ ] |
-| T-A04 | 数据结构设计：棋盘表示、坐标 `(0,0)~(N-1,N-1)`、历史栈与劫争记录、提子统计、状态机状态、对局存档结构 | Agent | T-A02 | 数据结构说明（字段、不变量、序列化形式） | [ ] |
-| T-A05 | 测试计划：单元/集成/GUI/响应/回归/稳定性六类测试策略，独立规则用例接入方式，AI 引擎桩/模拟对象方案 | Agent | T-A01 | `docs/TEST_PLAN.md` | [ ] |
-| T-A06 | 开发任务拆分与迭代计划：MVP 与完整版边界、里程碑、风险项 | Agent | T-A02, T-A05 | 任务拆分文档并与本 tasklist 对齐 | [ ] |
+| T-A01 | 输出需求分析：逐条映射 PR/NFR/TC/AC，列出歧义点与隐含约束，提出澄清问题 | Agent | T-002 | 需求分析文档；澄清问题清单 | [x] 已完成：`docs/REQUIREMENTS.md`（含 Q-01 ~ Q-12 待评审项） |
+| T-A02 | 系统架构设计：四层职责、依赖方向、External Runtime 边界；说明如何避免 NFR-031 的禁止模式 | Agent | T-A01 | `docs/ARCHITECTURE.md` 架构章节与依赖图 | [x] 已完成：`docs/ARCHITECTURE.md` 第 1 章（分层/依赖图/禁止依赖） |
+| T-A03 | 模块职责与接口设计：为 `board`、`game_state`、`rules`、`scoring`、`game_session`、`game_controller`、`katago_engine`、`gtp_client`、`persistence`、`keyboard_controller` 定义类/函数签名与职责边界 | Agent | T-A02 | 接口清单（类名、方法签名、输入输出、异常） | [x] 已完成：`docs/ARCHITECTURE.md` 第 2~5 章（含建议补充模块 `sgf.py`/`logging_setup.py`） |
+| T-A04 | 数据结构设计：棋盘表示、坐标 `(0,0)~(N-1,N-1)`、历史栈与劫争记录、提子统计、状态机状态、对局存档结构 | Agent | T-A02 | 数据结构说明（字段、不变量、序列化形式） | [x] 已完成：`docs/ARCHITECTURE.md` 第 2~4、7 章（不可变 Board、GameState、GameSnapshot、JSON schema） |
+| T-A05 | 测试计划：单元/集成/GUI/响应/回归/稳定性六类测试策略，独立规则用例接入方式，AI 引擎桩/模拟对象方案 | Agent | T-A01 | `docs/TEST_PLAN.md` | [x] 已完成：`docs/TEST_PLAN.md`（含 `tests/acceptance/independent/` JSON 用例设计与 AC 映射） |
+| T-A06 | 开发任务拆分与迭代计划：MVP 与完整版边界、里程碑、风险项 | Agent | T-A02, T-A05 | 任务拆分文档并与本 tasklist 对齐 | [x] 已完成：`docs/DEVELOPMENT_PLAN.md`（对齐 T-A ~ T-E 与阶段 D 保密流程） |
 | T-A07 | 阶段 A 评审：检查模块边界、是否过度设计、是否识别规则复杂性（劫争、终局、数目）、澄清问题是否充分 | 人类（实验者） | T-A03, T-A04, T-A05, T-A06 | 评审意见；通过/打回结论 | [ ] |
 | T-A08 | 补齐 `docs/REQUIREMENTS.md` 并确认阶段 A 未产生实现代码 | Agent | T-A07 | 文档齐备；工作区无实现代码 | [ ] |
 
