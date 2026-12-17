@@ -4,7 +4,7 @@
 | --- | --- |
 | 文档版本 | v1.0（阶段 A / T-A02 ~ T-A04） |
 | 依据 | `../SPEC.md` v1.1、`docs/REQUIREMENTS.md` |
-| 状态 | 待 T-A07 人类评审（含 Q-01 ~ Q-12） |
+| 状态 | 已通过 T-A07 人类评审（2026-12-17，确认无意见，设计冻结） |
 
 ## 1. 架构目标与原则
 
@@ -772,6 +772,10 @@ KeyboardController   MainWindow        GameController        GameSession        
 | 规则引擎 | 自实现纯 Python | 嵌入 KataGo 规则判定 | 满足 TC-012、离线测试与独立 JSON 规则用例 |
 | 本地计分 | MVP 以引擎 final_score 为主；完整版本地辅助 | MVP 自行完整死活计分 | 符合用户确认的 OPEN-03 决议，降低 MVP 复杂度 |
 
-## 10. 阶段 A 待评审项汇总
+## 10. 阶段 A 评审结论
 
-见 `docs/REQUIREMENTS.md` 第 7.2 节 Q-01 ~ Q-12；另建议确认本文件新增模块 `infrastructure/sgf.py`、`infrastructure/logging_setup.py` 及 `AiEngine` 最终 Protocol 签名（第 4.2 节）。
+T-A07 人类评审于 2026-12-17 确认无意见，设计冻结。确认范围包括：
+- `docs/REQUIREMENTS.md` 第 7.2 节 Q-01 ~ Q-12；
+- 本文件新增模块 `infrastructure/sgf.py`、`infrastructure/logging_setup.py`；
+- `AiEngine` 最终 Protocol 签名（第 3.2 节 / 第 4.2 节）；
+- 分层架构、数据结构、关键流程与测试设计。
