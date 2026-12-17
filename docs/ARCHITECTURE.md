@@ -11,7 +11,7 @@
 1. **分层清晰**：Domain 承载围棋规则与状态；Application 编排对局流程、状态机与异步 AI 任务；Infrastructure 封装 KataGo/GTP、持久化、配置与日志；Presentation 只负责 Qt 窗口、键盘输入与绘制。
 2. **依赖单向**：`Presentation → Application → Domain`；`Infrastructure → Domain` 且实现 Application 定义的接口；Domain 不依赖其他层与第三方库；`main.py` 作为唯一组合根。
 3. **GUI 不阻塞**：所有可能阻塞的 GTP 命令都在后台工作线程执行，结果经受控调度回 GUI 主线程；UI 不直接调用 `GtpClient` 或 `KataGoEngine`。
-4. **规则独立于引擎**：所有落子合法性、提子、劫争、悔棋由纯 Python Domain 判定；KataGo 只提供 AI 选点与（MVP）终局计分辅助。
+4. **规则独立于引擎**：所有落子合法性、提子、劫争、悔棋与终局数目由纯 Python Domain 判定；KataGo 只提供 AI 选点。
 5. **可测试**：Domain 无 GUI/无引擎/无文件系统依赖；Application 通过 Protocol 注入引擎、任务执行器、调度器；Presentation 可通过假引擎与 Qt 离屏模式测试。
 6. **状态单一来源**：对局状态只由 `GameSession` 持有，UI 仅持副本用于渲染；禁止在 widget、菜单或模块级全局变量中保存对局状态。
 
@@ -22,13 +22,13 @@
 | Domain | `domain/board.py` | 不可变棋盘、坐标、邻居查询、棋盘序列化 |
 | Domain | `domain/rules.py` | 气/串/提子、合法性、基础劫/位置超级劫、落子与 Pass 状态转移、认输 |
 | Domain | `domain/game_state.py` | 对局状态值对象、规则配置、玩家/走子/结果/终局状态 |
-| Domain | `domain/scoring.py` | 终局结果模型；完整版本地面积计分辅助；MVP 引擎计分结果的领域映射 |
+| Domain | `domain/scoring.py` | 终局结果模型；中国规则本地面积计分（含死子建议与手动标记） |
 | Application | `application/game_session.py` | 纯同步对局会话状态机、悔棋历史、快照导出/恢复 |
 | Application | `application/game_controller.py` | 对局命令入口、AI 异步编排、请求代次防护、监听器通知、保存/加载流程 |
 | Infrastructure | `infrastructure/gtp_client.py` | GTP 子进程启动、命令发送、响应/超时/错误解析、进程清理 |
 | Infrastructure | `infrastructure/kata_engine.py` | KataGo 适配、`AiEngine` 实现、难度参数、局势同步、终局计分 |
-| Infrastructure | `infrastructure/persistence.py` | JSON 配置读写、JSON 对局存档原子读写与校验、SGF 编解码（完整版） |
-| Infrastructure | `infrastructure/sgf.py` | SGF FF[4] 解析/生成（完整版，TC-07 补充模块） |
+| Infrastructure | `infrastructure/persistence.py` | JSON 配置读写、JSON 对局存档原子读写与校验；对局/SGF 仓储门面 |
+| Infrastructure | `infrastructure/sgf.py` | SGF FF[4] 解析/生成（落子、提子、终局信息与棋盘尺寸） |
 | Infrastructure | `infrastructure/logging_setup.py` | 日志目录创建、文件/控制台日志配置（补充模块） |
 | Presentation | `presentation/board_widget.py` | 棋盘绘制、预览层、光标与非法提示、尺寸自适应 |
 | Presentation | `presentation/keyboard_controller.py` | 键盘事件到动作的映射、自动重复计时、作用域过滤 |
@@ -130,8 +130,8 @@ class Board:
 
 ```python
 class KoRule(Enum):
-    SIMPLE = "simple"                  # MVP（T-B05）：禁止立即还原上一局面
-    POSITIONAL_SUPERKO = "superko"     # 完整版（阶段 C T-C02）：禁止重复任何历史局面
+    SIMPLE = "simple"                  # 仅禁止立即还原上一局面
+    POSITIONAL_SUPERKO = "superko"     # 禁止重复任何历史局面
 
 class GameStatus(Enum):
     ACTIVE = "active"
@@ -139,7 +139,7 @@ class GameStatus(Enum):
 
 @dataclass(frozen=True, slots=True)
 class RuleSet:
-    ko_rule: KoRule = KoRule.SIMPLE
+    ko_rule: KoRule = KoRule.POSITIONAL_SUPERKO
     komi: float = 7.5                  # 黑贴 7.5 目
 
 @dataclass(frozen=True, slots=True)
@@ -238,14 +238,16 @@ class ScoreSummary:
     source: str  # "engine" | "local"
 
 class AreaScorer:
-    """完整版：中国规则数子辅助。MVP 不启用本地完整计分。"""
+    """中国规则数子法：统计活子 + 单方围空，白方加贴目。"""
     @staticmethod
     def score(state: GameState, dead_stones: frozenset[Point] = frozenset()) -> ScoreSummary: ...
+    @staticmethod
+    def suggest_dead_stones(state: GameState) -> frozenset[Point]: ...
 ```
 
-- 完整版本地计分：移除双方确认的死子后，用棋盘区域泛洪标出仅被单方包围的空点作为该方地，统计 `子 + 地`（白方加贴目）；存在双方活子相邻/有争议区域时通过 `dead_stones` 由用户标记解决，或返回中性的提示状态。
-- MVP 的终局结果来自 KataGo `final_score`（GTP 返回如 `B+7.5`），Infrastructure 将其解析为 `EngineFinalScore(winner, margin, raw)`；Application 映射为 `GameResult(winner, margin, reason="engine_final_score")`，`ScoreSummary` 仅用于统一展示模型。
-- 结果展示统一到 UI：胜方、目数差、计分来源提示（MVP 显示「由 KataGo 终局计分」）。
+- **阶段 C 实现（本地计分已启用）**：移除双方确认的死子后，对空区泛洪；边界只含单方棋子的空点计入该方地，双方相邻的中性区域不计入；统计 `活子 + 地`，白方加贴目，`source="local"`。连续 Pass 后由 Controller 调用 `AreaScorer.score`，映射为 `GameResult(reason="score")`。
+- **自动死子建议**：`suggest_dead_stones` 采用保守启发式，只建议「气所在空区不触棋盘边缘、被对手完全围住且范围较小」的死子；开放棋块、双活/复杂死活不会被自动判死，用户可在终局死子调整对话框手动勾选/取消勾选并重新计分。
+- 结果展示统一到 UI：胜方、目数差与计分来源提示；本地计分显示黑/白各自数目。
 
 ## 3. Application 层设计
 
@@ -284,7 +286,7 @@ class GameConfig:
     komi: float = 7.5
     difficulty: str = "normal"
     human_color: Player = Player.BLACK
-    ko_rule: KoRule = KoRule.SIMPLE
+    ko_rule: KoRule = KoRule.POSITIONAL_SUPERKO
 
 @dataclass(frozen=True, slots=True)
 class MoveRecord:
@@ -336,7 +338,7 @@ class GameSession:
 
 - `GameSession` 内部维护 `_states: list[GameState]` 与 `_records: list[MoveRecord]`，索引 0 为初始状态；每成功提交一步（人类或 AI、Pass 或 resign 视情况）推进。
 - 悔棋 `undo()` 在 `HUMAN_TURN` 下要求最近两条记录为 `[..., HUMAN, AI]`：弹出 AI 记录及其状态、再弹出 HUMAN 记录及其状态，回到人类落子前的状态；若历史不足返回自身/抛 `UndoUnavailableError`（由 Controller 先行用 `can_undo` 判断）。
-- AI 落子后如构成连续 Pass 终局，则 `apply_ai_move` 直接进入 `GAME_OVER`；人类 Pass 且此前 AI Pass 时 `apply_human_pass` 直接 `GAME_OVER`。进入 `GAME_OVER` 的最初状态 `result=None`，由 Controller 异步请求引擎 `final_score`，成功后 `finish_with_score` 填充结果；认输则 `result` 立即可用。
+- AI 落子后如构成连续 Pass 终局，则 `apply_ai_move` 直接进入 `GAME_OVER`；人类 Pass 且此前 AI Pass 时 `apply_human_pass` 直接 `GAME_OVER`。进入 `GAME_OVER` 的最初状态 `result=None`，由 Controller 立即执行本地计分并 `finish_with_score` 填充结果（`dead_stones` 含保守自动建议）；认输则 `result` 立即可用。
 - `apply_ai_move` 收到 `Move(player=ai_color, point=Point|None)`；`resign` 由 Controller 解释为 `resign(state, ai_color)` 并进入 `GAME_OVER`。
 - `VALIDATING` 为瞬态：Controller 在同一次调用内完成 `check_human_move`，合法时立即转入 `AI_THINKING`，非法时回到 `HUMAN_TURN`；会话层面可提供 `begin_validation()/finish_validation()` 或让 Controller 经统一 `_transition` 方法管理，避免 UI 观察到卡死在 VALIDATING。设计上把 `VALIDATING` 记为瞬时显示态，`GameSession` 不长时间停留在该状态。
 - 从快照恢复：校验 `schema_version`、重放 `moves` 重建状态栈；重放时根据 `actor` 决定对应玩家（`HUMAN -> human_color`、`AI -> ai_color`），校验颜色与配置一致；无效快照抛 `PersistenceError`/`ValueError` 由 Controller 转为 UI 错误提示。若存在 `resign_loser`，重放到末尾后设置认输终局。
@@ -423,7 +425,7 @@ class GameController:
    - 置 `VALIDATING` 并通知 UI（瞬时）。
    - 调 `session.check_human_move(point)`：非法则回 `HUMAN_TURN`，通知 `on_state_changed`/`on_status_message(错误原因，warn)`，不提交 AI。
    - 合法：`session.apply_human_move(point)` → 记录 `pending_human_move`（回滚用）、`phase=AI_THINKING`，通知状态/阶段，调用 `_request_ai_move()`。
-2. **人类 Pass**（`submit_human_pass`）：仅 `HUMAN_TURN`；`apply_human_pass()` 后若 `phase==GAME_OVER`（连续 Pass）→ `_request_final_score()`；否则进入 `AI_THINKING` 并请求 AI。
+2. **人类 Pass**（`submit_human_pass`）：仅 `HUMAN_TURN`；`apply_human_pass()` 后若 `phase==GAME_OVER`（连续 Pass）→ `_finalize_local_score()`（本地数目并生成死子建议）；否则进入 `AI_THINKING` 并请求 AI。
 3. **人类认输**（`submit_human_resign`）：仅 `HUMAN_TURN`；`apply_human_resign()` → `GAME_OVER`，结果立即可用，通知 `on_game_over(result, False)`。
 4. **AI 请求**（`_request_ai_move`）：
    - `generation += 1`；捕获 `gen = generation`、当前 `session` 身份、`state` 与 `config/difficulty`。
@@ -431,11 +433,11 @@ class GameController:
    - 回调统一经 `dispatcher.post` 回到主线程：若 `gen != generation` 或 phase 非 `AI_THINKING`，丢弃过期结果。
    - 成功：
      - `resign=True` → `session.apply_ai_resign()`，`phase=GAME_OVER`，通知结果。
-     - 否则 `session.apply_ai_move(engine_move.move)`；若导致 `GAME_OVER`（AI Pass 成全连续 Pass）→ `_request_final_score()`；否则 `phase=HUMAN_TURN`，清空 `pending_human_move`，通知状态/阶段。
+     - 否则 `session.apply_ai_move(engine_move.move)`；若导致 `GAME_OVER`（AI Pass 成全连续 Pass）→ `_finalize_local_score()`；否则 `phase=HUMAN_TURN`，清空 `pending_human_move`，通知状态/阶段。
    - 失败/超时：若仍为当前代次且 `AI_THINKING`，`session.rollback_pending_human_move()` 恢复至人类落子前，`phase=HUMAN_TURN`，状态栏错误提示「AI 思考失败，已撤回刚才的落子，请重试」（Q-03）。
-5. **计分请求**（`_request_final_score`）：同代次机制；成功经 `session.finish_with_score(...)` 填充结果并通知；失败保持 `GAME_OVER`、`result=None`、标记计分失败，状态栏提示并允许 `retry_final_score()` 或新建/打开/返回菜单。
+5. **本地计分**（`_finalize_local_score` / `retry_final_score` / `rescore_with_dead_stones`）：连续 Pass 后由 `AreaScorer.suggest_dead_stones` 生成保守死子建议，调用 `AreaScorer.score` 经 `session.finish_with_score(...)` 或 `replace_score(...)` 填充结果并通知；计分异常时保持 `GAME_OVER`、标记失败并允许 `retry_final_score()`；用户调整死子后立即重算。认输/导入 SGF 带结果时也走对应终局填充。
 6. **悔棋**（`undo`）：仅 `HUMAN_TURN` 且 `session.can_undo`；`generation += 1` 使任何残留回调过期；`session.undo()`，通知状态；不向引擎发送立即命令（下一次 `sync_position` 以完整历史重同步）。
-7. **新建/打开/导入**：若存在进行中未终局的对局或 AI 在途，先 `generation += 1` 作废旧请求；`session` 重置/从快照恢复；对已完成的 `new_game`/`open_game` 更新状态与阶段并通知；`save_game`/`export_sgf` 仅允许稳定阶段（`HUMAN_TURN` 或 `GAME_OVER`），AI 思考中返回 False 并提示。
+7. **新建/打开/导入/导出 SGF**：若存在进行中未终局的对局或 AI 在途，先 `generation += 1` 作废旧请求；`session` 重置/从快照恢复；导入支持落子、提子、终局结果与棋盘尺寸，并保留快照中的 `dead_stones/result`；`save_game`/`export_sgf` 仅允许稳定阶段（`HUMAN_TURN` 或 `GAME_OVER`），AI 思考中返回 False 并提示。悔棋仅在人机成组历史（`HUMAN+AI`）且 `HUMAN_TURN` 可用；终局态返回不可用。
 8. **shutdown**：`generation += 1` 拒绝新任务；取消/忽略在途回调；通知引擎 `stop()`（由 main 层做最终 `close`）；不在 UI 线程执行阻塞的引擎等待（需要时以有限超时后台处理）。
 
 **请求代次规则**：`generation` 为 int，每次新请求、新建、打开、悔棋、退出、显式取消均自增；回调闭包只捕获当次 `generation`。这同时覆盖「AI 返回时人类已新建对局」「AI 超时后重试」「悔棋后旧结果到达」等竞态。
@@ -479,12 +481,12 @@ class GtpClient:
 ```python
 @dataclass(frozen=True, slots=True)
 class EngineConfig:
-    executable_path: Path
+    executable: Path
     model_path: Path
     config_path: Path | None = None
     startup_timeout_s: float = 10.0
-    move_timeout_s: float = 15.0
-    final_score_timeout_s: float = 10.0
+    move_timeout_s: float = 30.0
+    score_timeout_s: float = 30.0
 
 @dataclass(frozen=True, slots=True)
 class EngineFinalScore:
@@ -495,7 +497,7 @@ class EngineFinalScore:
 
 `KataGoEngine` 实现 `AiEngine`：
 
-- `start()`：若进程未存活，构造 `GtpClient.start(exe, args)`；参数将包含 `-model`、可选 `-config`、`--mode gtp` 等（具体参数格式按 T-C04 实测版本记录到 README/日志）。已启动则无操作（幂等）。
+- `start()`：若进程未存活，构造 `GtpClient.start(exe, args)`；参数包含 `gtp -model <path>`、可选 `-config <path>`（KataGo v1.19.0 已实测）。已启动则无操作（幂等）；上次请求超时/崩溃后自动丢弃旧进程并在下次请求前重启。
 - `stop()`：调用 `gtp.close()`，允许重复调用。
 - `sync_position(history, config)`：为保证与引擎状态一致，先发送 `boardsize N`、`clear_board`、`komi X`；随后按当前对局历史（`GameController` 传入 `session.current_move_list()`）重放全部走子。规则参数 `ko_rule` 的 GTP 设置命令（如 `kata-set-rules` 或配置文件控制）在 T-C04 按 KataGo 文档验证。Pass 以 `play B pass` 重放。
 - `genmove(current_player, difficulty, config)`：先按难度设置引擎限制（GTP 扩展参数，如 `kata-set-param maxVisits ...` / `maxTime` 等，T-C04 实测后固化；若版本不支持时间/访问双限则采用已验证的等效命令并在文档说明）；发送 `genmove B/W`；解析返回：
@@ -503,8 +505,8 @@ class EngineFinalScore:
   - `resign`/`RESIGN` → `EngineMove(..., resign=True)`。
   - 坐标（如 `D4`，GTP 列 A-H/J-T 跳过 I，行号自下而上 1-based）→ 转为内部 `Point(row=size-row_num, col=col_index)`。
   - 非法/未知响应抛 `GtpError`。
-- `final_score(history, config)`：同步当前局面后发送 `final_score`；解析 `B+7.5` / `W+0.5` / `0`（和棋按贴目通常不会出现，容错抛错或判白胜 0.0 需记录）；返回 `EngineFinalScore`。
-- 所有耗时方法在工作线程调用；不直接回调 UI。
+- `final_score(history, config)`：同步当前局面后发送 `final_score`；解析 `B+7.5` / `W+0.5` 等并返回 `EngineFinalScore`。该接口保留为引擎能力与兼容路径；阶段 C 起常规双 Pass 终局由本地 `AreaScorer` 计分，不再依赖引擎返回终局点目。
+- 所有耗时方法在工作线程调用；不直接回调 UI。超时、进程退出、非法响应统一转为可读 `GtpError` 子类，由 Controller 回滚并允许重试。
 
 > `AiEngine` Protocol 以第 3.2 节签名（即上述方法）为准，Controller 与 `KataGoEngine` 保持一致；`current_move_list()` 需在 `GameSession` 中提供（返回历史 `Move` 序列，含 Pass，不含认输）。
 
@@ -533,22 +535,24 @@ class GameRepositoryImpl:  # 实现 GameRepository
     def import_sgf(self, path: Path) -> GameSnapshot: ...
 ```
 
-> **阶段 B 实现落位说明**：为满足第 5 节「`presentation/*` 不得直接 import `infrastructure/*`」的依赖规则，`EngineConfig`、`AppConfig`、`default_app_config()`、`default_app_data_dir()` 与 `AppConfigStore` Protocol 的实际定义位于 `application/config.py`；`infrastructure/kata_engine.py` 与 `infrastructure/persistence.py` 从应用层导入并 re-export 保持兼容，`ConfigStore` 实现 `AppConfigStore`。字段名以代码为准（`EngineConfig.move_timeout_s` / `score_timeout_s`）。
+> **阶段 B/C 实现落位说明**：为满足第 5 节「`presentation/*` 不得直接 import `infrastructure/*`」的依赖规则，`EngineConfig`、`AppConfig`、`default_app_config()`、`default_app_data_dir()` 与 `AppConfigStore` Protocol 的实际定义位于 `application/config.py`；`infrastructure/kata_engine.py` 与 `infrastructure/persistence.py` 从应用层导入并 re-export 保持兼容，`ConfigStore` 实现 `AppConfigStore`。字段名以代码为准（`EngineConfig.executable` / `move_timeout_s` / `score_timeout_s`）。
 
 JSON 配置（`%APPDATA%/KeyboardGo/config.json`）结构说明：
 
 ```json
 {
-  "schema_version": 1,
   "engine": {
-    "executable_path": "C:/.../katago.exe",
+    "executable": "C:/.../katago.exe",
     "model_path": "C:/.../model.bin.gz",
     "config_path": null,
     "startup_timeout_s": 10.0,
-    "move_timeout_s": 15.0,
-    "final_score_timeout_s": 10.0
+    "move_timeout_s": 30.0,
+    "score_timeout_s": 30.0
   },
-  "ui": {"difficulty": "normal", "board_size": 9, "komi": 7.5, "theme": "classic"}
+  "difficulty": "normal",
+  "board_size": 9,
+  "komi": 7.5,
+  "theme": "classic"
 }
 ```
 
@@ -562,20 +566,24 @@ JSON 配置（`%APPDATA%/KeyboardGo/config.json`）结构说明：
     "komi": 7.5,
     "difficulty": "normal",
     "human_color": "black",
-    "ko_rule": "simple"
+    "ko_rule": "superko"
   },
   "moves": [
     {"actor": "human", "color": "black", "point": [3, 3]},
     {"actor": "ai", "color": "white", "point": null}
   ],
-  "resign_loser": null
+  "resign_loser": null,
+  "dead_stones": [],
+  "result": null
 }
 ```
+
+阶段 C 起存档在兼容 `schema_version: 1` 下新增 `dead_stones`（死子坐标数组）与 `result`（`winner` / `margin` / `reason` / `black_score` / `white_score`，未终局为 `null`）；旧存档缺省字段按空死子/无结果读取。
 
 - `save` 写同目录临时文件后 `os.replace` 原子替换；写入前确保父目录存在；失败抛 `PersistenceError` 并清理临时文件。
 - `load` 校验 JSON 对象与 `schema_version`、字段类型、坐标范围、actor/color 与配置一致性；重放合法性校验交给 `GameSession.from_snapshot`，失败转为带可读原因的 `PersistenceError`。
 - 保存只允许在 `HUMAN_TURN`/`GAME_OVER`（Controller 守卫）；快照中不包含光标/预览/对话框等 UI 状态。
-- 完整版 SGF：`sgf.py` 实现 FF[4] 子集 `GM[1]`、`SZ`、`KM`、`RU[Chinese]`、`B[xx]`/`W[xx]`、Pass `B[]`、`RE[...]`；导入非法/不支持的属性时给出可读错误；编码 UTF-8。MVP 不要求 SGF UI 入口，完整版阶段开放导入导出菜单。
+- **SGF（阶段 C 已启用）**：`sgf.py` 实现 UTF-8 FF[4] 子集 `GM[1]`、`FF[4]`、`SZ`、`KM`、`RU[Chinese]`、`B[xx]`/`W[xx]`、Pass `B[]`、`RE[...]`；导出记录落子序列、终局结果与棋盘尺寸，提子由重放落子还原；导入会拒绝摆子/让子属性（`AB`/`AW`/`AE`）并校验属性、坐标与棋盘范围，非法格式给出可读错误；支持落子、终局信息与棋盘尺寸往返，菜单提供“导入 SGF…/导出 SGF…”。
 
 ### 4.4 `infrastructure/logging_setup.py`
 
@@ -663,7 +671,7 @@ KEY_MAP: dict[tuple[int, int], BoardAction]  # (Qt.Key, modifier mask) -> action
 - `SettingsDialog`：KataGo 可执行文件/模型/配置路径（只读显示 + 浏览按钮），主题、默认难度/棋盘尺寸；所有输入框支持键盘输入；保存经 `ConfigStore` 由 main/Controller 协调。
 - `ConfirmDialog`：返回/关闭/新建/打开时的未保存确认，默认焦点在「取消」或安全项，Enter/Esc 明确映射。
 - `GameOverDialog`：显示胜负与目数差/来源；计分中显示「终局结果计算中…」并提供重试按钮（失败时）；Enter/Esc 关闭，关闭后可继续新对局/打开/退出但不可落子。
-- 文件选择：使用 `QFileDialog` 非原生对话框（`DontUseNativeDialog`，Q-12），过滤 `*.kgsave.json`、`*.sgf`（完整版），支持键盘路径输入与 Enter 确认。
+- 文件选择：使用 `QFileDialog` 非原生对话框（`DontUseNativeDialog`，Q-12），过滤 `*.kgsave.json`、`*.sgf`，支持键盘路径输入与 Enter 确认；SGF 导入导出可用，终局死子调整通过 `DeadStoneDialog`。
 - 所有对话框 `setModal(True)` 并记录打开状态，供 KeyboardController 判定上下文。
 
 ### 5.5 `main.py`（组合根与生命周期）
@@ -725,7 +733,7 @@ KeyboardController   MainWindow        GameController        GameSession        
 
 ### 6.3 计分终局
 
-连续 Pass（人类 Pass 遇 AI 上次 Pass 或 AI Pass 遇人类上次 Pass）→ `GameSession` 置 `status=FINISHED`、`phase=GAME_OVER`、`result=None` → Controller `_request_final_score` 后台 `sync_position` + `final_score` → 成功填充 `result` 并 `on_game_over(result, False)`；失败保持 `pending/failed` 状态并允许重试。
+连续 Pass（人类 Pass 遇 AI 上次 Pass 或 AI Pass 遇人类上次 Pass）→ `GameSession` 置 `status=FINISHED`、`phase=GAME_OVER`、`result=None` → Controller 主线程调用 `AreaScorer.suggest_dead_stones` 与 `AreaScorer.score` 完成本地数子 → `session.finish_with_score` 填充 `result` 并 `on_game_over(result, False)`；异常时保持失败状态并允许 `retry_final_score()`；用户可通过死子调整对话框调用 `rescore_with_dead_stones` 重算。
 
 ## 7. 数据与状态存储
 
@@ -734,7 +742,7 @@ KeyboardController   MainWindow        GameController        GameSession        
 | 对局状态/历史 | `GameSession` 内存 | 单次运行/存档恢复 | 唯一来源；无全局变量 |
 | 应用配置 | `%APPDATA%/KeyboardGo/config.json` | 持久 | `ConfigStore` 原子写 |
 | 对局存档 | 用户路径 `.kgsave.json` | 持久 | JSON + `schema_version` |
-| SGF | 用户路径 `.sgf` | 持久（完整版） | FF[4] 子集 |
+| SGF | 用户路径 `.sgf` | 持久 | FF[4] 子集，支持导入导出 |
 | 日志 | `%APPDATA%/KeyboardGo/logs/` | 轮转 | 文件 + 控制台 |
 | KataGo 进程 | 子进程 | 应用运行期 | 退出必须清理 |
 
@@ -746,7 +754,7 @@ KeyboardController   MainWindow        GameController        GameSession        
 | 引擎未配置/启动失败 | 状态栏/错误对话框说明（键盘可关）；允许调整设置或退出；不崩溃 |
 | AI 超时/协议错误/进程退出 | 回滚本轮人类落子，回 `HUMAN_TURN`；记录日志；下次请求前重建引擎进程并按历史重同步 |
 | AI 返回非法坐标/格式 | 视为引擎错误走回滚流程 |
-| 终局计分失败 | 保持 `GAME_OVER` + 结果失败状态；重试/新局/打开/退出可用 |
+| 终局计分失败 | 保持 `GAME_OVER` + 结果失败状态；本地重试/调整死子/新局/打开/退出可用 |
 | 读档格式错误/版本不支持 | `PersistenceError` → 键盘可达错误提示；当前对局保持不变 |
 | 存档写入失败（权限/磁盘） | 提示错误；原文件不被破坏（临时文件清理） |
 | 配置损坏 | 回退默认配置并记录警告，不覆盖原文件直到用户保存 |
@@ -772,7 +780,7 @@ KeyboardController   MainWindow        GameController        GameSession        
 | 状态同步 | 每次请求前 clear_board + 重放全部走子 | 仅增量 play/undo | 新建/读档/悔棋/回滚后状态永远一致，代码更简单；走子数 ≤~400，开销小于 AI 思考时间 |
 | 对话/文件选择 | Qt 非原生对话框 | 系统原生对话框 | 键盘路径可测试且确定性更好 |
 | 规则引擎 | 自实现纯 Python | 嵌入 KataGo 规则判定 | 满足 TC-012、离线测试与独立 JSON 规则用例 |
-| 本地计分 | MVP 以引擎 final_score 为主；完整版本地辅助 | MVP 自行完整死活计分 | 符合用户确认的 OPEN-03 决议，降低 MVP 复杂度 |
+| 本地计分 | 中国规则面积计分 + 保守死子建议 + 用户手动调整 | 完全依赖引擎 final_score 或纯自动死活判定 | 终局计算独立于引擎、可离线复现；复杂死活交由用户确认，自动建议只覆盖被对手围住的小型封闭区域以避免误判 |
 
 ## 10. 阶段 A 评审结论
 

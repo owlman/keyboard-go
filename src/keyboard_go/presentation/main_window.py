@@ -32,6 +32,7 @@ from keyboard_go.domain.game_state import GameResult
 from keyboard_go.presentation.board_widget import BoardTheme, BoardWidget
 from keyboard_go.presentation.dialogs import (
     ConfirmDialog,
+    DeadStoneDialog,
     GameOverDialog,
     NewGameDialog,
     SettingsDialog,
@@ -214,6 +215,8 @@ class MainWindow(QMainWindow):
             ("新建对局", self._new_game),
             ("打开对局", self._open_game),
             ("保存对局", self._save_game),
+            ("导入 SGF…", self._import_sgf),
+            ("导出 SGF…", self._export_sgf),
             ("悔棋", self._undo),
             ("停一手", self._pass),
             ("认输", self._resign),
@@ -228,7 +231,7 @@ class MainWindow(QMainWindow):
         action = help_menu.addAction("操作说明")
         action.triggered.connect(
             lambda checked=False: self._show_status(
-                "方向键移动，Enter 落子，Space 菜单，P 停一手，R 认输，Ctrl+Z 悔棋，Tab 切换焦点",
+                "方向键移动，Enter 落子，Space 菜单，P 停一手，R 认输，Ctrl+Z 悔棋，Tab 切换焦点；菜单支持导入/导出 SGF 与终局调整死子",
                 "info",
             )
         )
@@ -414,10 +417,14 @@ class MainWindow(QMainWindow):
 
     def _show_game_over_dialog(
         self, result: GameResult | None, failed: bool
-    ) -> bool:
+    ) -> str:
         dialog = GameOverDialog(result, failed=failed, parent=self)
         dialog.exec()
-        return dialog.retry_requested
+        if dialog.dead_adjust_requested:
+            return "dead"
+        if dialog.retry_requested:
+            return "retry"
+        return ""
 
     def _choose_save_path(self) -> str:
         path, _ = QFileDialog.getSaveFileName(
@@ -439,6 +446,26 @@ class MainWindow(QMainWindow):
         )
         return path
 
+    def _choose_sgf_save_path(self) -> str:
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "导出 SGF",
+            "对局.sgf",
+            "SGF 棋谱 (*.sgf);;所有文件 (*)",
+            options=QFileDialog.Option.DontUseNativeDialog,
+        )
+        return path
+
+    def _choose_sgf_open_path(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "导入 SGF",
+            "",
+            "SGF 棋谱 (*.sgf);;所有文件 (*)",
+            options=QFileDialog.Option.DontUseNativeDialog,
+        )
+        return path
+
     def _confirm_discard(self, message: str) -> bool:
         if not self._dirty:
             return True
@@ -449,8 +476,7 @@ class MainWindow(QMainWindow):
             self._refocus_board()
             return
         config = self._show_new_game_dialog(self._initial_game_config())
-        if config is not None:
-            self._controller.new_game(config)
+        if config is not None and self._controller.new_game(config):
             self._dirty = False
             self.board.clear_illegal_hint()
         self._refocus_board()
@@ -484,6 +510,47 @@ class MainWindow(QMainWindow):
             self._dirty = False
             self.board.clear_illegal_hint()
         self._refocus_board()
+
+    def _export_sgf(self) -> None:
+        if self._controller.phase not in (GamePhase.HUMAN_TURN, GamePhase.GAME_OVER):
+            self._controller.save_sgf(Path(""))
+            self._refocus_board()
+            return
+        path_text = self._choose_sgf_save_path()
+        if not path_text:
+            self._refocus_board()
+            return
+        path_text = str(path_text)
+        if not path_text.lower().endswith(".sgf"):
+            path_text += ".sgf"
+        self._controller.save_sgf(Path(path_text))
+        self._refocus_board()
+
+    def _import_sgf(self) -> None:
+        if self._controller.phase is GamePhase.AI_THINKING:
+            self._controller.open_sgf(Path(""))
+            self._refocus_board()
+            return
+        if not self._confirm_discard("当前对局尚未保存，确定要导入 SGF 棋谱吗？"):
+            self._refocus_board()
+            return
+        path_text = self._choose_sgf_open_path()
+        if path_text and self._controller.open_sgf(Path(path_text)):
+            self._dirty = False
+            self.board.clear_illegal_hint()
+        self._refocus_board()
+
+    def _adjust_dead_stones(self) -> None:
+        session = self._controller.session
+        if not session.has_state:
+            return
+        dialog = DeadStoneDialog(
+            session.state, self._controller.dead_stones, self
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._controller.rescore_with_dead_stones(
+                dialog.selected_dead_stones()
+            )
 
     def _open_settings(self) -> None:
         new_config = self._show_settings_dialog()
@@ -585,8 +652,8 @@ class MainWindow(QMainWindow):
             return
         if result is None:
             self._show_status("终局结果计算失败", "error")
-            retry = self._show_game_over_dialog(None, True)
-            if retry:
+            action = self._show_game_over_dialog(None, True)
+            if action == "retry":
                 self._controller.retry_final_score()
             self._refocus_board()
             return
@@ -596,8 +663,10 @@ class MainWindow(QMainWindow):
         else:
             winner_name = "黑方" if result.winner.value == "black" else "白方"
             self._show_status(f"{winner_name}胜 {result.margin:g} 目", "info")
-        retry = self._show_game_over_dialog(result, False)
-        if retry:
+        action = self._show_game_over_dialog(result, False)
+        if action == "dead":
+            self._adjust_dead_stones()
+        elif action == "retry":
             self._controller.retry_final_score()
         self._refocus_board()
 

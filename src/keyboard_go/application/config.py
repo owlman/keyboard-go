@@ -35,7 +35,7 @@ class AppConfig:
     komi: float = 7.5
     theme: str = "classic"
 
-    def game_config(self, ko_rule: KoRule = KoRule.SIMPLE) -> GameConfig:
+    def game_config(self, ko_rule: KoRule = KoRule.POSITIONAL_SUPERKO) -> GameConfig:
         return GameConfig(
             board_size=self.board_size,
             komi=self.komi,

@@ -222,6 +222,82 @@ def test_kata_engine_errors(tmp_path: Path) -> None:
     assert engine3.genmove(Player.BLACK, diff, game_cfg).resign is True
 
 
+@pytest.mark.parametrize(
+    "exc",
+    [
+        GtpTimeoutError("GTP 命令超时：genmove W"),
+        GtpProcessError("GTP 进程提前退出（命令：genmove W）"),
+        GtpCommandError("genmove W", "非法 genmove 响应"),
+    ],
+)
+def test_kata_engine_propagates_timeout_crash_and_illegal_reply(
+    tmp_path: Path, exc: GtpError
+) -> None:
+    cfg = make_engine_config(tmp_path)
+
+    class FailingTransport(FakeTransport):
+        def send(self, command: str, timeout_s: float = 30.0) -> str:
+            self.commands.append((command, timeout_s))
+            if command.startswith("genmove"):
+                raise exc
+            return ""
+
+    transport = FailingTransport({"name": "KataGo"})
+    engine = KataGoEngine(cfg, transport=transport)
+    engine.start()
+    diff = Difficulty("d", "d", 1, 1.0)
+    with pytest.raises(type(exc)):
+        engine.genmove(Player.WHITE, diff, GameConfig(board_size=9))
+    # 下一次请求会按需检查存活并重新 start（transport 返回空响应时仍能继续发命令）。
+    assert any(command == "genmove W" for command, _ in transport.commands)
+
+
+def test_kata_engine_treats_empty_genmove_response_as_illegal(
+    tmp_path: Path,
+) -> None:
+    cfg = make_engine_config(tmp_path)
+    transport = FakeTransport(
+        {
+            "name": "KataGo",
+            "boardsize 9": "",
+            "clear_board": "",
+            "komi 7.5": "",
+            "kata-set-param maxVisits 1": "",
+            "kata-set-param maxTime 1": "",
+            "genmove B": "",
+        }
+    )
+    engine = KataGoEngine(cfg, transport=transport)
+    game_cfg = GameConfig(board_size=9)
+    diff = Difficulty("d", "d", 1, 1.0)
+    with pytest.raises(GtpCommandError, match="非法 genmove 响应"):
+        engine.genmove(Player.BLACK, diff, game_cfg)
+
+
+def test_gtp_client_process_exit_while_waiting(tmp_path: Path) -> None:
+    script = tmp_path / "crash_gtp.py"
+    script.write_text(
+        "\n".join(
+            [
+                "import sys",
+                "for line in sys.stdin:",
+                "    if line.strip() == 'crash':",
+                "        sys.exit(7)",
+                "    print('= ok', flush=True)",
+                "    print('', flush=True)",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    client = GtpClient()
+    client.start(sys.executable, ["-u", str(script)])
+    assert client.send("ping") == "ok"
+    with pytest.raises(GtpProcessError, match="提前退出"):
+        client.send("crash", timeout_s=2)
+    assert client.is_alive() is False
+    client.close()
+
+
 def test_kata_engine_resolves_bare_executable_from_path(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -289,8 +365,14 @@ def test_config_store_and_repository_roundtrip(tmp_path: Path) -> None:
         repo.load(tmp_path / "missing.json")
     with pytest.raises(PersistenceError):
         repo.save(tmp_path, snapshot)
+    sgf_path = tmp_path / "roundtrip.sgf"
+    repo.export_sgf(sgf_path, snapshot)
+    sgf_text = sgf_path.read_text(encoding="utf-8")
+    assert "SZ[9]" in sgf_text
+    restored_sgf = repo.import_sgf(sgf_path, GameConfig(board_size=9, difficulty="normal"))
+    assert restored_sgf.moves == snapshot.moves
     with pytest.raises(PersistenceError):
-        repo.export_sgf(tmp_path / "x.sgf", snapshot)
+        repo.export_sgf(tmp_path, snapshot)
     with pytest.raises(PersistenceError):
         repo.import_sgf(path, GameConfig())
 

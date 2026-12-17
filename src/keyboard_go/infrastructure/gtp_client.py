@@ -32,16 +32,25 @@ class GtpCommandError(GtpError):
 
 
 class GtpClient:
-    """Synchronous GTP client backed by a persistent subprocess."""
+    """Synchronous GTP client backed by a persistent subprocess.
+
+    A dedicated command lock serializes requests, while a separate short-lived
+    state lock protects process ownership. ``close()`` never waits for an
+    in-flight command: it terminates the process and wakes the waiter with a
+    process error so UI shutdown stays responsive during engine thinking.
+    """
 
     def __init__(self) -> None:
         self._proc: subprocess.Popen[str] | None = None
         self._lines: queue.Queue[str | None] = queue.Queue()
-        self._lock = threading.RLock()
+        self._state_lock = threading.RLock()
+        self._command_lock = threading.Lock()
+        self._epoch = 0
 
     def is_alive(self) -> bool:
-        proc = self._proc
-        return proc is not None and proc.poll() is None
+        with self._state_lock:
+            proc = self._proc
+            return proc is not None and proc.poll() is None
 
     def start(
         self,
@@ -50,62 +59,88 @@ class GtpClient:
         startup_timeout_s: float = 10.0,
     ) -> None:
         del startup_timeout_s  # readiness is verified by the caller's first command
-        with self._lock:
-            if self.is_alive():
+        exe = Path(executable)
+        if not exe.is_file():
+            raise GtpProcessError(f"GTP 可执行文件不存在：{exe}")
+        old_proc: subprocess.Popen[str] | None = None
+        old_lines: queue.Queue[str | None] | None = None
+        with self._state_lock:
+            if self._proc is not None and self._proc.poll() is None:
                 return
-            exe = Path(executable)
-            if not exe.is_file():
-                raise GtpProcessError(f"GTP 可执行文件不存在：{exe}")
-            try:
-                self._proc = subprocess.Popen(
-                    [str(exe), *[str(arg) for arg in args]],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    bufsize=1,
-                )
-            except OSError as exc:
-                raise GtpProcessError(f"无法启动 GTP 进程：{exc}") from exc
+            old_proc = self._proc
+            old_lines = self._lines
+            self._proc = None
             self._lines = queue.Queue()
-            threading.Thread(target=self._read_stdout, daemon=True).start()
-            threading.Thread(target=self._read_stderr, daemon=True).start()
-
-    def _read_stdout(self) -> None:
-        proc = self._proc
-        if proc is None or proc.stdout is None:
-            self._lines.put(None)
-            return
+            epoch = self._epoch
+        if old_lines is not None:
+            old_lines.put(None)
+        if old_proc is not None:
+            self._dispose_process(old_proc)
         try:
+            proc = subprocess.Popen(
+                [str(exe), *[str(arg) for arg in args]],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+            )
+        except OSError as exc:
+            raise GtpProcessError(f"无法启动 GTP 进程：{exc}") from exc
+        rejected: str | None = None
+        with self._state_lock:
+            # A concurrent close()/invalidate() while Popen was running should
+            # not leak the new process or resurrect a closed client. Another
+            # concurrent start() must not overwrite the winner's process.
+            if self._epoch != epoch:
+                rejected = "GTP 客户端已关闭"
+            elif self._proc is not None:
+                rejected = "GTP 进程正在启动"
+            else:
+                self._proc = proc
+                lines = self._lines
+        if rejected is not None:
+            self._dispose_process(proc)
+            raise GtpProcessError(rejected)
+        threading.Thread(
+            target=self._read_stdout, args=(proc, lines), daemon=True
+        ).start()
+        threading.Thread(target=self._read_stderr, args=(proc,), daemon=True).start()
+
+    def _read_stdout(
+        self, proc: subprocess.Popen[str], lines: queue.Queue[str | None]
+    ) -> None:
+        try:
+            assert proc.stdout is not None
             for line in proc.stdout:
-                self._lines.put(line.rstrip("\r\n"))
+                lines.put(line.rstrip("\r\n"))
         except (OSError, ValueError):
             pass
         finally:
-            self._lines.put(None)
+            lines.put(None)
 
-    def _read_stderr(self) -> None:
-        proc = self._proc
-        if proc is None or proc.stderr is None:
-            return
+    def _read_stderr(self, proc: subprocess.Popen[str]) -> None:
         try:
+            assert proc.stderr is not None
             for line in proc.stderr:
                 logger.debug("GTP stderr: %s", line.rstrip())
         except (OSError, ValueError):
             pass
 
     def send(self, command: str, timeout_s: float = 30.0) -> str:
-        with self._lock:
-            proc = self._proc
+        with self._command_lock:
+            with self._state_lock:
+                proc = self._proc
+                lines = self._lines
             if proc is None or proc.poll() is not None or proc.stdin is None:
                 raise GtpProcessError("GTP 进程未运行")
             try:
                 proc.stdin.write(command + "\n")
                 proc.stdin.flush()
-            except OSError as exc:
-                self._close_unlocked()
+            except (OSError, ValueError) as exc:
+                self._invalidate(proc)
                 raise GtpProcessError(f"写入 GTP 命令失败：{exc}") from exc
 
             deadline = time.monotonic() + max(0.0, timeout_s)
@@ -114,13 +149,16 @@ class GtpClient:
             first = True
             while True:
                 remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self._invalidate(proc)
+                    raise GtpTimeoutError(f"GTP 命令超时：{command}") from None
                 try:
-                    line = self._lines.get(timeout=max(0.0, remaining)) if remaining > 0 else self._lines.get_nowait()
+                    line = lines.get(timeout=remaining)
                 except queue.Empty:
-                    self._close_unlocked()
+                    self._invalidate(proc)
                     raise GtpTimeoutError(f"GTP 命令超时：{command}") from None
                 if line is None:
-                    self._close_unlocked()
+                    self._invalidate(proc)
                     raise GtpProcessError(f"GTP 进程提前退出（命令：{command}）")
                 if line.strip() == "":
                     break
@@ -144,31 +182,39 @@ class GtpClient:
             return "\n".join(response_lines)
 
     def close(self) -> None:
-        with self._lock:
-            self._close_unlocked()
+        with self._state_lock:
+            proc = self._proc
+            lines = self._lines
+            self._proc = None
+            self._lines = queue.Queue()
+            self._epoch += 1
+        lines.put(None)
+        if proc is not None:
+            self._dispose_process(proc)
 
-    def _close_unlocked(self) -> None:
-        proc = self._proc
-        self._proc = None
-        if proc is None:
-            return
+    def _invalidate(self, proc: subprocess.Popen[str]) -> None:
+        with self._state_lock:
+            if self._proc is not proc:
+                return
+            self._proc = None
+            self._lines = queue.Queue()
+            self._epoch += 1
+        self._dispose_process(proc)
+
+    def _dispose_process(self, proc: subprocess.Popen[str]) -> None:
         try:
-            if proc.poll() is None and proc.stdin is not None:
+            if proc.poll() is None:
+                proc.terminate()
                 try:
-                    proc.stdin.write("quit\n")
-                    proc.stdin.flush()
-                except OSError:
-                    pass
-                try:
-                    proc.wait(timeout=1.0)
+                    proc.wait(timeout=0.5)
                 except subprocess.TimeoutExpired:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=1.0)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
+                    proc.kill()
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        proc.wait(timeout=0.5)
+        except OSError:
+            pass
         finally:
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 if stream is not None:
-                    with contextlib.suppress(OSError):
+                    with contextlib.suppress(OSError, ValueError):
                         stream.close()

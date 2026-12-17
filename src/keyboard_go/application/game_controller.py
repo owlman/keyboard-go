@@ -17,7 +17,7 @@ from keyboard_go.application.game_session import (
 from keyboard_go.domain.board import Player, Point
 from keyboard_go.domain.game_state import GameResult, Move
 from keyboard_go.domain.rules import IllegalMoveReason
-from keyboard_go.domain.scoring import ScoreSummary
+from keyboard_go.domain.scoring import AreaScorer
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +137,7 @@ class GameController:
         self._pending_human = False
         self._score_pending = False
         self._score_failed = False
+        self._dead_stones: frozenset[Point] = frozenset()
         self._last_message = ""
 
     @property
@@ -162,6 +163,10 @@ class GameController:
     @property
     def score_failed(self) -> bool:
         return self._score_failed
+
+    @property
+    def dead_stones(self) -> frozenset[Point]:
+        return self._dead_stones
 
     def set_listener(self, listener: GameListener | None) -> None:
         self._listener = listener
@@ -191,19 +196,24 @@ class GameController:
 
     # ----- game lifecycle -----
 
-    def new_game(self, config: GameConfig) -> None:
+    def new_game(self, config: GameConfig) -> bool:
+        if self._session.phase is GamePhase.AI_THINKING:
+            self._emit_status("AI 思考中，暂不能开始新对局", "warn")
+            return False
         self._generation += 1
         was_thinking = self._thinking
         self._thinking = False
         self._pending_human = False
         self._score_pending = False
         self._score_failed = False
+        self._dead_stones = frozenset()
         if was_thinking:
             self._emit_thinking(False)
         self._session.new_game(config)
         self._emit_state()
         self._emit_phase()
         self._emit_status("新对局开始，黑方先手", "info")
+        return True
 
     def save_game(self, path: Path) -> bool:
         phase = self._session.phase
@@ -211,7 +221,7 @@ class GameController:
             self._emit_status("AI 思考中，暂不能保存", "warn")
             return False
         try:
-            snapshot = self._session.to_snapshot()
+            snapshot = self._session.to_snapshot(dead_stones=self._dead_stones)
             self._repository.save(path, snapshot)
         except Exception as exc:  # noqa: BLE001
             logger.exception("保存对局失败")
@@ -236,13 +246,61 @@ class GameController:
         self._pending_human = False
         self._score_pending = False
         self._score_failed = False
+        self._dead_stones = snapshot.dead_stones
         self._session.restore(snapshot)
         self._emit_state()
         self._emit_phase()
         self._emit_status(f"已打开存档 {path}", "info")
         state = self._session.state
-        if self._session.phase is GamePhase.GAME_OVER and state.result is None:
-            self._request_final_score()
+        if self._session.phase is GamePhase.GAME_OVER:
+            if state.result is None:
+                self._finalize_local_score()
+            else:
+                self._emit_game_over(state.result, False)
+        return True
+
+    def save_sgf(self, path: Path) -> bool:
+        phase = self._session.phase
+        if phase not in (GamePhase.HUMAN_TURN, GamePhase.GAME_OVER):
+            self._emit_status("AI 思考中，暂不能导出 SGF", "warn")
+            return False
+        try:
+            snapshot = self._session.to_snapshot(dead_stones=self._dead_stones)
+            self._repository.export_sgf(path, snapshot)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("导出 SGF 失败")
+            self._emit_status(f"SGF 导出失败：{exc}", "error")
+            return False
+        self._emit_status(f"SGF 已导出到 {path}", "info")
+        return True
+
+    def open_sgf(self, path: Path) -> bool:
+        if self._session.phase is GamePhase.AI_THINKING:
+            self._emit_status("AI 思考中，暂不能导入 SGF", "warn")
+            return False
+        try:
+            snapshot = self._repository.import_sgf(path, self._session.config)
+            GameSession.from_snapshot(snapshot)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("导入 SGF 失败")
+            self._emit_status(f"SGF 导入失败：{exc}", "error")
+            return False
+        self._generation += 1
+        self._thinking = False
+        self._pending_human = False
+        self._score_pending = False
+        self._score_failed = False
+        self._dead_stones = frozenset()
+        self._session.restore(snapshot)
+        self._emit_state()
+        self._emit_phase()
+        self._emit_status(f"已导入 SGF 对局 {path}", "info")
+        if self._session.phase is GamePhase.GAME_OVER:
+            state = self._session.state
+            if state.result is None:
+                self._finalize_local_score()
+            else:
+                self._emit_game_over(state.result, False)
         return True
 
     def submit_human_move(self, point: Point) -> bool:
@@ -288,8 +346,8 @@ class GameController:
         self._emit_state()
         self._emit_phase()
         if self._session.phase is GamePhase.GAME_OVER:
-            self._emit_status("双方连续 Pass，终局计分中…", "info")
-            self._request_final_score()
+            self._emit_status("双方连续 Pass，正在本地计分…", "info")
+            self._finalize_local_score()
         else:
             self._pending_human = True
             self._request_ai_move()
@@ -328,8 +386,34 @@ class GameController:
             or self._score_pending
         ):
             return False
-        self._emit_status("重新计算终局结果…", "info")
-        self._request_final_score()
+        self._emit_status("重新进行本地计分…", "info")
+        return self._finalize_local_score()
+
+    def rescore_with_dead_stones(self, dead_stones: frozenset[Point]) -> bool:
+        """Recompute local area score after the user adjusts dead stones."""
+        if self._session.phase is not GamePhase.GAME_OVER:
+            self._emit_status("只有终局后才能调整死子", "warn")
+            return False
+        state = self._session.state
+        if not state.is_finished:
+            self._emit_status("对局尚未结束", "warn")
+            return False
+        if state.result is not None and state.result.reason == "resign":
+            self._emit_status("认负对局不需要重新计分", "warn")
+            return False
+        try:
+            summary = AreaScorer.score(state, dead_stones)
+            self._session.replace_score(summary)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("按死子重新计分失败")
+            self._emit_status(f"重新计分失败：{exc}", "error")
+            return False
+        self._dead_stones = dead_stones
+        self._score_pending = False
+        self._score_failed = False
+        self._emit_state()
+        self._emit_game_over(self._session.state.result, False)
+        self._emit_status("已按所选死子重新计算终局结果", "info")
         return True
 
     # ----- background tasks -----
@@ -380,8 +464,8 @@ class GameController:
         self._emit_phase()
         if self._session.phase is GamePhase.GAME_OVER:
             self._pending_human = False
-            self._emit_status("双方连续 Pass，终局计分中…", "info")
-            self._request_final_score()
+            self._emit_status("双方连续 Pass，正在本地计分…", "info")
+            self._finalize_local_score()
         else:
             self._pending_human = False
 
@@ -404,68 +488,32 @@ class GameController:
         self._emit_phase()
         self._emit_status(f"AI 思考失败（{exc}），已撤回刚才的落子，请重试", "error")
 
-    def _request_final_score(self) -> None:
+    def _finalize_local_score(self) -> bool:
         if self._session.phase is not GamePhase.GAME_OVER:
-            return
+            return False
         state = self._session.state
-        if state.result is not None:
-            return
-        self._generation += 1
-        generation = self._generation
-        session = self._session
-        config = session.config
-        history = session.current_move_list()
-
-        def task() -> EngineFinalScore:
-            self._engine.start()
-            self._engine.sync_position(history, config)
-            return self._engine.final_score(history, config)
-
-        self._score_pending = True
-        self._score_failed = False
-        self._emit_game_over(None, True)
-
-        def on_success(result: EngineFinalScore) -> None:
-            self._dispatcher.post(lambda: self._on_score_success(generation, result))
-
-        def on_error(exc: BaseException) -> None:
-            self._dispatcher.post(lambda: self._on_score_error(generation, exc))
-
+        if not state.is_finished:
+            return False
         try:
-            self._task_runner.submit(task, on_success, on_error)
+            dead = AreaScorer.suggest_dead_stones(state)
+            summary = AreaScorer.score(state, dead)
+            if state.result is None:
+                self._session.finish_with_score(summary)
+            elif state.result.reason != "resign":
+                self._session.replace_score(summary)
         except Exception as exc:  # noqa: BLE001
-            on_error(exc)
-
-    def _on_score_success(self, generation: int, final: EngineFinalScore) -> None:
-        if generation != self._generation or self._session.phase is not GamePhase.GAME_OVER:
-            return
-        if self._session.state.result is not None:
-            return
+            logger.exception("本地终局计分失败")
+            self._score_pending = False
+            self._score_failed = True
+            self._emit_status(f"终局结果计算失败（{exc}），可按“重试计分”重新尝试", "error")
+            self._emit_game_over(None, False)
+            return False
+        self._dead_stones = dead
         self._score_pending = False
         self._score_failed = False
-        black_area = final.margin if final.winner is Player.BLACK else 0.0
-        white_area = final.margin if final.winner is Player.WHITE else 0.0
-        summary = ScoreSummary(
-            black_area=black_area,
-            white_area=white_area,
-            winner=final.winner,
-            margin=final.margin,
-            source="engine",
-        )
-        self._session.finish_with_score(summary)
         self._emit_state()
         self._emit_game_over(self._session.state.result, False)
-
-    def _on_score_error(self, generation: int, exc: BaseException) -> None:
-        if generation != self._generation or self._session.phase is not GamePhase.GAME_OVER:
-            return
-        if self._session.state.result is not None:
-            return
-        logger.error("终局计分失败：%s", exc)
-        self._score_pending = False
-        self._score_failed = True
-        self._emit_status(f"终局结果计算失败（{exc}），可按“重试计分”重新尝试", "error")
-        self._emit_game_over(None, False)
+        return True
 
     def shutdown(self) -> None:
         self._generation += 1

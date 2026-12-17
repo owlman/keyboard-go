@@ -178,6 +178,124 @@ def test_ko_simple_and_positional_superko() -> None:
         apply_move(after_black2, white(1, 1))
 
 
+def test_multiple_blocks_captured_by_single_move_and_liberties_updated() -> None:
+    # Two separate white chains share the same last liberty at (1, 1).
+    state = state_with_rows(
+        [
+            "BWB..",
+            "W....",
+            "B....",
+            ".....",
+            ".....",
+        ],
+        Player.BLACK,
+    )
+    _, first_liberties = group_and_liberties(state.board, Point(0, 1))
+    assert first_liberties == frozenset({Point(1, 1)})
+    _, second_liberties = group_and_liberties(state.board, Point(1, 0))
+    assert second_liberties == frozenset({Point(1, 1)})
+    result = apply_move(state, black(1, 1))
+    assert result.captures == (2, 0)
+    assert result.board.get(Point(0, 1)) is None
+    assert result.board.get(Point(1, 0)) is None
+    assert result.board.get(Point(1, 1)) is Player.BLACK
+    # Captured points become new liberties of the capturing stone.
+    _, after_liberties = group_and_liberties(result.board, Point(1, 1))
+    assert {Point(0, 1), Point(1, 0)} <= after_liberties
+
+
+def test_capture_opens_new_liberties_for_friendly_chain() -> None:
+    # White chain (0,0)-(0,1) has one liberty at (1,1); black fills it.
+    state = state_with_rows(
+        [
+            "WWB..",
+            "B.B..",
+            ".B...",
+            ".....",
+            ".....",
+        ],
+        Player.BLACK,
+    )
+    _, white_liberties = group_and_liberties(state.board, Point(0, 0))
+    assert white_liberties == frozenset({Point(1, 1)})
+    result = apply_move(state, black(1, 1))
+    assert result.captures == (2, 0)
+    captured = {Point(0, 0), Point(0, 1)}
+    assert all(result.board.get(point) is None for point in captured)
+    black_group, black_liberties = group_and_liberties(result.board, Point(1, 1))
+    assert Point(1, 0) in black_group
+    assert Point(1, 2) in black_group
+    assert Point(2, 1) in black_group
+    assert captured <= black_liberties
+
+
+def test_corner_suicide_boundary_case() -> None:
+    corner = state_with_rows(
+        [
+            ".W...",
+            "W....",
+            ".....",
+            ".....",
+            ".....",
+        ],
+        Player.BLACK,
+    )
+    assert check_legality(corner, black(0, 0)).reason is (
+        IllegalMoveReason.SUICIDE
+    )
+    with pytest.raises(IllegalMoveError):
+        apply_move(corner, black(0, 0))
+
+
+def test_positional_superko_rejects_long_cycle_that_simple_ko_allows() -> None:
+    from keyboard_go.application.game_session import GameConfig, GameSession
+
+    sequence = [
+        (1, 0),
+        (1, 1),
+        (0, 2),
+        (2, 2),
+        (0, 1),
+        (1, 2),
+        (2, 0),
+        (0, 0),
+        (0, 1),
+        (0, 2),
+        (0, 0),
+        (2, 1),
+        (0, 0),
+        (0, 1),
+        (1, 0),
+        (2, 0),
+        (1, 0),
+        (0, 0),
+    ]
+
+    def replay(ko_rule: KoRule) -> GameSession:
+        session = GameSession(GameConfig(board_size=3, ko_rule=ko_rule))
+        session.start_new_game()
+        for row, col in sequence:
+            if session.phase.value == "human_turn":
+                session.apply_human_move(Point(row, col))
+            else:
+                session.apply_ai_move(
+                    Move(session.state.current_player, Point(row, col))
+                )
+        return session
+
+    simple = replay(KoRule.SIMPLE)
+    assert simple.check_human_move(Point(1, 0)).legal is True
+
+    superko = replay(KoRule.POSITIONAL_SUPERKO)
+    blocked = superko.check_human_move(Point(1, 0))
+    assert blocked.legal is False
+    assert blocked.reason is IllegalMoveReason.SUPERKO
+    before = superko.state
+    with pytest.raises(IllegalMoveError):
+        superko.apply_human_move(Point(1, 0))
+    assert superko.state == before
+
+
 def test_pass_twice_finishes_and_resign() -> None:
     state = GameState.initial(5)
     state1 = apply_pass(state)

@@ -19,7 +19,7 @@ from keyboard_go.application.game_session import (
     MoveRecord,
 )
 from keyboard_go.domain.board import Player, Point
-from keyboard_go.domain.game_state import KoRule, Move
+from keyboard_go.domain.game_state import GameResult, KoRule, Move
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +180,20 @@ def snapshot_to_dict(snapshot: GameSnapshot) -> dict[str, Any]:
         "resign_loser": (
             snapshot.resign_loser.value if snapshot.resign_loser is not None else None
         ),
+        "dead_stones": sorted(
+            [point.row, point.col] for point in snapshot.dead_stones
+        ),
+        "result": (
+            None
+            if snapshot.result is None
+            else {
+                "winner": snapshot.result.winner.value,
+                "margin": snapshot.result.margin,
+                "reason": snapshot.result.reason,
+                "black_score": snapshot.result.black_score,
+                "white_score": snapshot.result.white_score,
+            }
+        ),
     }
 
 
@@ -248,11 +262,57 @@ def snapshot_from_dict(data: Any) -> GameSnapshot:
     else:
         raise ValueError("resign_loser 不合法")
 
+    dead_raw = root.get("dead_stones", [])
+    if not isinstance(dead_raw, list):
+        raise ValueError("dead_stones 必须是数组")
+    dead_stones: set[Point] = set()
+    for index, item in enumerate(dead_raw):
+        if not isinstance(item, list) or len(item) != 2:
+            raise ValueError(f"dead_stones[{index}] 必须是 [row, col]")
+        row = _require_int(item[0], f"dead_stones[{index}][0]")
+        col = _require_int(item[1], f"dead_stones[{index}][1]")
+        if not (0 <= row < board_size and 0 <= col < board_size):
+            raise ValueError(f"dead_stones[{index}] 超出棋盘范围")
+        dead_stones.add(Point(row, col))
+
+    result_raw = root.get("result")
+    result: GameResult | None = None
+    if result_raw is not None:
+        result_data = _require_mapping(result_raw, "result")
+        winner_raw = result_data.get("winner")
+        if winner_raw not in (Player.BLACK.value, Player.WHITE.value):
+            raise ValueError("result.winner 不合法")
+        reason = result_data.get("reason")
+        if not isinstance(reason, str) or not reason:
+            raise ValueError("result.reason 必须是非空字符串")
+        margin = _require_number(result_data.get("margin"), "result.margin")
+        black_raw = result_data.get("black_score")
+        white_raw = result_data.get("white_score")
+        black_score = (
+            _require_number(black_raw, "result.black_score")
+            if black_raw is not None
+            else None
+        )
+        white_score = (
+            _require_number(white_raw, "result.white_score")
+            if white_raw is not None
+            else None
+        )
+        result = GameResult(
+            winner=Player(winner_raw),
+            margin=margin,
+            reason=reason,
+            black_score=black_score,
+            white_score=white_score,
+        )
+
     return GameSnapshot(
         schema_version=schema_version,
         config=config,
         moves=tuple(records),
         resign_loser=resign_loser,
+        dead_stones=frozenset(dead_stones),
+        result=result,
     )
 
 
@@ -274,7 +334,24 @@ class GameRepositoryImpl:
             raise PersistenceError(f"读取存档失败：{exc}") from exc
 
     def export_sgf(self, path: Path, snapshot: GameSnapshot) -> None:
-        raise PersistenceError("SGF 导出将在阶段 C 提供")
+        from keyboard_go.infrastructure.sgf import snapshot_to_sgf
+
+        try:
+            text = snapshot_to_sgf(snapshot)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp_path = path.with_name(path.name + ".tmp")
+            temp_path.write_text(text, encoding="utf-8")
+            os.replace(temp_path, path)
+        except PersistenceError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise PersistenceError(f"导出 SGF 失败：{exc}") from exc
 
     def import_sgf(self, path: Path, config: GameConfig) -> GameSnapshot:
-        raise PersistenceError("SGF 导入将在阶段 C 提供")
+        from keyboard_go.infrastructure.sgf import snapshot_from_sgf
+
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+            return snapshot_from_sgf(text, config)
+        except Exception as exc:  # noqa: BLE001
+            raise PersistenceError(f"导入 SGF 失败：{exc}") from exc

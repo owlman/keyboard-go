@@ -18,7 +18,12 @@ from keyboard_go.domain.rules import (
     group_and_liberties,
     resign,
 )
-from keyboard_go.domain.scoring import AreaScorer, IllegalScoreError, ScoreSummary
+from keyboard_go.domain.scoring import (
+    AreaScorer,
+    IllegalScoreError,
+    ScoreSummary,
+    list_stone_groups,
+)
 
 __all__ = [
     "AreaScorer",
@@ -41,5 +46,6 @@ __all__ = [
     "check_legality",
     "count_liberties",
     "group_and_liberties",
+    "list_stone_groups",
     "resign",
 ]

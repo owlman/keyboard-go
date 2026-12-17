@@ -48,7 +48,7 @@ class GameConfig:
     board_size: int = 9
     komi: float = 7.5
     difficulty: str = "normal"
-    ko_rule: KoRule = KoRule.SIMPLE
+    ko_rule: KoRule = KoRule.POSITIONAL_SUPERKO
     human_color: Player = Player.BLACK
 
     def __post_init__(self) -> None:
@@ -86,6 +86,8 @@ class GameSnapshot:
     config: GameConfig
     moves: tuple[MoveRecord, ...]
     resign_loser: Player | None = None
+    dead_stones: frozenset[Point] = frozenset()
+    result: GameResult | None = None
 
 
 class SessionError(Exception):
@@ -275,6 +277,19 @@ class GameSession:
             raise InvalidPhaseError("对局尚未结束")
         if current.result is not None:
             return current
+        return self._store_score(current, score)
+
+    def replace_score(self, score: ScoreSummary) -> GameState:
+        """Replace an area-scoring result after dead-stone marking changes."""
+        self._require_phase(GamePhase.GAME_OVER)
+        current = self.state
+        if not current.is_finished:
+            raise InvalidPhaseError("对局尚未结束")
+        if current.result is not None and current.result.reason == "resign":
+            raise InvalidPhaseError("认负对局不能重新计分")
+        return self._store_score(current, score)
+
+    def _store_score(self, current: GameState, score: ScoreSummary) -> GameState:
         result = GameResult(
             winner=score.winner,
             margin=score.margin,
@@ -298,14 +313,19 @@ class GameSession:
         self._states[-1] = new_state
         return new_state
 
-    def to_snapshot(self) -> GameSnapshot:
+    def to_snapshot(
+        self, dead_stones: frozenset[Point] = frozenset()
+    ) -> GameSnapshot:
         if not self._states:
             raise SessionError("对局尚未开始，无法保存")
+        result = self.state.result if self._phase is GamePhase.GAME_OVER else None
         return GameSnapshot(
             schema_version=1,
             config=self._config,
             moves=tuple(self._records),
             resign_loser=self._resign_loser,
+            dead_stones=frozenset(dead_stones),
+            result=result,
         )
 
     def restore(self, snapshot: GameSnapshot) -> None:
@@ -318,7 +338,9 @@ class GameSession:
         self._resign_loser = restored._resign_loser
 
     @classmethod
-    def from_snapshot(cls, snapshot: GameSnapshot) -> GameSession:
+    def from_snapshot(
+        cls, snapshot: GameSnapshot, *, require_stable: bool = True
+    ) -> GameSession:
         if snapshot.schema_version != 1:
             raise SnapshotError(f"不支持的存档版本：{snapshot.schema_version}")
         session = cls(snapshot.config)
@@ -364,6 +386,44 @@ class GameSession:
             else:
                 raise SnapshotError("认输方不合法")
 
-        if session.phase not in (GamePhase.HUMAN_TURN, GamePhase.GAME_OVER):
+        for point in snapshot.dead_stones:
+            if not point.is_on_board(snapshot.config.board_size):
+                raise SnapshotError("存档中的死子坐标超出棋盘范围")
+            if session.state.board.get(point) is None:
+                raise SnapshotError("存档中的死子位置上没有棋子")
+
+        if snapshot.result is not None and session.phase is not GamePhase.GAME_OVER:
+            raise SnapshotError("存档带有胜负结果但对局尚未结束")
+
+        if (
+            snapshot.result is not None
+            and session.phase is GamePhase.GAME_OVER
+            and session.state.result is None
+        ):
+            result = snapshot.result
+            if (
+                result.reason not in ("score", "engine_final_score")
+                or result.black_score is None
+                or result.white_score is None
+            ):
+                raise SnapshotError("存档中的胜负结果不完整或类型不支持")
+            session.finish_with_score(
+                ScoreSummary(
+                    black_area=result.black_score,
+                    white_area=result.white_score,
+                    winner=result.winner,
+                    margin=result.margin,
+                    source=(
+                        "engine"
+                        if result.reason == "engine_final_score"
+                        else "local"
+                    ),
+                )
+            )
+
+        if require_stable and session.phase not in (
+            GamePhase.HUMAN_TURN,
+            GamePhase.GAME_OVER,
+        ):
             raise SnapshotError("存档不是稳定阶段，无法恢复")
         return session

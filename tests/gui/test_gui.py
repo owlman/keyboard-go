@@ -211,6 +211,84 @@ def test_main_window_undo_resign_new_game_and_dialogs(
     assert over_dialog.windowTitle() == "对局结束"
 
 
+def test_main_window_13_board_input_and_sgf_roundtrip(
+    qtbot, window, tmp_path: Path
+) -> None:
+    win, controller, engine, store, base_tmp, monkeypatch = window
+    monkeypatch.setattr(
+        win,
+        "_show_new_game_dialog",
+        lambda cfg: GameConfig(board_size=13, difficulty="easy", komi=6.5),
+    )
+    monkeypatch.setattr(win, "_show_confirm_dialog", lambda *a, **k: True)
+    win._new_game()
+    qtbot.wait(10)
+    board = win.board_widget
+    assert board.board_size == 13
+    assert board.cursor_point == Point(0, 0)
+    for _ in range(12):
+        qtbot.keyClick(board, Qt.Key.Key_Right)
+    for _ in range(12):
+        qtbot.keyClick(board, Qt.Key.Key_Down)
+    assert board.cursor_point == Point(12, 12)
+    qtbot.keyClick(board, Qt.Key.Key_Return)
+    qtbot.wait(20)
+    assert controller.session.state.board.get(Point(12, 12)) is Player.BLACK
+    assert controller.session.state.board.get(Point(8, 8)) is Player.WHITE
+
+    sgf_path = tmp_path / "gui_13.sgf"
+    monkeypatch.setattr(win, "_choose_sgf_save_path", lambda: str(sgf_path))
+    win._export_sgf()
+    assert sgf_path.exists()
+    text = sgf_path.read_text(encoding="utf-8")
+    assert "SZ[13]" in text
+    assert "KM[6.5]" in text
+
+    # 新建一个 9 路对局后重新导入 13 路 SGF。
+    monkeypatch.setattr(
+        win,
+        "_show_new_game_dialog",
+        lambda cfg: GameConfig(board_size=9, difficulty="normal", komi=7.5),
+    )
+    win._new_game()
+    assert controller.session.state.board.size == 9
+    monkeypatch.setattr(win, "_choose_sgf_open_path", lambda: str(sgf_path))
+    win._import_sgf()
+    qtbot.wait(20)
+    assert controller.session.state.board.size == 13
+    assert board.board_size == 13
+    assert controller.session.state.board.get(Point(12, 12)) is Player.BLACK
+
+
+def test_main_window_dead_stones_dialog_and_rescore(
+    qtbot, window, monkeypatch
+) -> None:
+    win, controller, engine, store, tmp_path, monkeypatch = window
+    board = win.board_widget
+    board.set_cursor_point(Point(4, 4))
+    qtbot.keyClick(board, Qt.Key.Key_Return)
+    qtbot.wait(20)
+    board.set_cursor_point(Point(8, 8))
+    # FakeEngine 还有 3 个白棋落子，连续 Pass 直到 AI 也 Pass 形成双方连续 Pass。
+    for _ in range(3):
+        qtbot.keyClick(board, Qt.Key.Key_P)
+        qtbot.wait(20)
+    assert controller.phase is GamePhase.GAME_OVER
+    assert controller.session.state.result is not None
+
+    from keyboard_go.presentation.dialogs import DeadStoneDialog
+
+    dialog = DeadStoneDialog(controller.session.state, controller.dead_stones)
+    assert len(dialog._checks) == 2
+    # 勾选白方棋块，确认对话框返回对应死子集合。
+    dialog._checks[0][0].setChecked(True)
+    selected = dialog.selected_dead_stones()
+    assert selected
+    assert controller.rescore_with_dead_stones(selected) is True
+    assert controller.dead_stones == selected
+    assert "重新计算终局结果" in win.status_label.text()
+
+
 def test_main_window_engine_preflight_banner_and_recovery(
     qtbot, window
 ) -> None:

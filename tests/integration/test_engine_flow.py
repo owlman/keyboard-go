@@ -119,19 +119,19 @@ def test_controller_with_real_katago_engine_play_and_final_score(tmp_path: Path)
     assert "genmove W" in transport.commands
     assert "play B E5" in transport.commands
 
-    # 人类 Pass → AI Pass → 双方连续 Pass 触发终局计分
+    # 人类 Pass → AI Pass → 双方连续 Pass 触发本地数子计分（不再依赖引擎 final_score）
     assert controller.submit_human_pass() is True
     assert controller.phase is GamePhase.GAME_OVER
     assert controller.score_pending is False
     assert session.state.result is not None
-    assert session.state.result.winner is Player.BLACK
+    assert session.state.result.winner is Player.WHITE
     assert session.state.result.margin == 7.5
+    assert session.state.result.reason == "score"
     assert transport.commands.count("genmove W") == 2
-    assert transport.commands[-1] == "final_score"
-    # 下一次 sync_position / final_score 前的同步应重放完整历史（含 AI 落子与两次 pass）
+    assert "final_score" not in transport.commands
+    # 引擎同步应重放完整历史（含 AI 落子与两次 pass）
     assert "play W D4" in transport.commands
     assert "play B pass" in transport.commands
-    assert "play W pass" in transport.commands
     assert listener.game_over[-1][1] is False
 
     controller.shutdown()

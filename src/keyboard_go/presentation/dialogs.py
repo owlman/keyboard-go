@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -19,8 +20,9 @@ from PySide6.QtWidgets import (
 
 from keyboard_go.application.config import AppConfig, EngineConfig
 from keyboard_go.application.game_session import DEFAULT_DIFFICULTIES, GameConfig
-from keyboard_go.domain.board import Player
-from keyboard_go.domain.game_state import GameResult
+from keyboard_go.domain.board import Player, Point
+from keyboard_go.domain.game_state import GameResult, GameState
+from keyboard_go.domain.scoring import list_stone_groups
 
 
 def _make_button_box(dialog: QDialog, ok_text: str = "确定") -> QDialogButtonBox:
@@ -283,6 +285,47 @@ class ConfirmDialog(QDialog):
         super().keyPressEvent(event)  # type: ignore[arg-type]
 
 
+class DeadStoneDialog(QDialog):
+    """Let the user mark whole stone chains as dead after both players pass."""
+
+    def __init__(
+        self,
+        state: GameState,
+        initial_dead: frozenset[Point] = frozenset(),
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("调整死子")
+        self.setModal(True)
+        self._state = state
+        self._checks: list[tuple[QCheckBox, frozenset[Point]]] = []
+        layout = QVBoxLayout(self)
+        hint = QLabel(
+            "勾选判定为死子的棋块；取消勾选则视为活棋。确认后将按数子法重新计算胜负。"
+        )
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        for color, points in list_stone_groups(state.board):
+            ordered = sorted(points, key=lambda p: (p.row, p.col))
+            rep = ordered[0]
+            color_name = "黑方" if color is Player.BLACK else "白方"
+            coord = f"{chr(ord('A') + rep.col)}{state.board.size - rep.row}"
+            checkbox = QCheckBox(f"{color_name} {len(points)} 子（{coord} 起）")
+            checkbox.setChecked(bool(points & initial_dead))
+            self._checks.append((checkbox, points))
+            layout.addWidget(checkbox)
+        if not self._checks:
+            layout.addWidget(QLabel("棋盘上没有可标记的棋块。"))
+        layout.addWidget(_make_button_box(self, "重新计分"))
+
+    def selected_dead_stones(self) -> frozenset[Point]:
+        dead: set[Point] = set()
+        for checkbox, points in self._checks:
+            if checkbox.isChecked():
+                dead.update(points)
+        return frozenset(dead)
+
+
 class GameOverDialog(QDialog):
     def __init__(
         self,
@@ -295,6 +338,7 @@ class GameOverDialog(QDialog):
         self.setWindowTitle("对局结束")
         self.setModal(True)
         self.retry_requested = False
+        self.dead_adjust_requested = False
         layout = QVBoxLayout(self)
         if failed or result is None:
             text = "终局结果计算失败。"
@@ -319,6 +363,12 @@ class GameOverDialog(QDialog):
             self.retry_button.setAutoDefault(False)
             self.retry_button.clicked.connect(self._on_retry)
             row.addWidget(self.retry_button)
+        self.dead_button: QPushButton | None = None
+        if not failed and result is not None and result.reason != "resign":
+            self.dead_button = QPushButton("调整死子")
+            self.dead_button.setAutoDefault(False)
+            self.dead_button.clicked.connect(self._on_adjust_dead)
+            row.addWidget(self.dead_button)
         self.close_button = QPushButton("关闭")
         self.close_button.setDefault(True)
         self.close_button.setAutoDefault(True)
@@ -328,4 +378,8 @@ class GameOverDialog(QDialog):
 
     def _on_retry(self) -> None:
         self.retry_requested = True
+        self.accept()
+
+    def _on_adjust_dead(self) -> None:
+        self.dead_adjust_requested = True
         self.accept()

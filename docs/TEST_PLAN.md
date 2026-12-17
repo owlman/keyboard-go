@@ -137,7 +137,7 @@ tests/
 
 > 简化约定：`setup_moves` 中的走子要求合法且无提子计数断言（除非 `expect.final.captures` 显式包含）；坐标 `[row, col]` 为 0-based 左上角；`stones` 内的棋子按指定颜色直接摆放。静态摆子不计入 `position_history` 的「历史局面」（历史仅含由 `setup_moves` 与 `moves` 走子产生的局面，初始 setup 局面作为位置 0 条目，实现时由测试运行器显式调用 setup 接口）。
 
-### 4.3 用例清单（阶段 B 落入并覆盖 MVP 规则；`rules_superko.json` 于阶段 C T-C02 启用）
+### 4.3 用例清单（阶段 B/C 已落地的独立 JSON 用例；位置超级劫由 Domain 单测覆盖）
 
 **`rules_basic.json`（基础规则/合法性）**
 
@@ -167,12 +167,11 @@ tests/
 3. 单劫中 Pass 后对方回提？按位置超级劫/简单劫规则定义预期并固化（需评审确认简单劫下 Pass 是否解除立即回提限制；采用常规「禁止还原上一手局面」，Pass 后上一局面不再是最新，允许回提——用例固化该预期）。
 4. 非法回提后棋盘、提子数、历史完全不变。
 
-**`rules_superko.json`（位置超级劫，阶段 C T-C02 启用）**
+**位置超级劫（阶段 C T-C02 实际落位：`tests/unit/domain/test_board_and_rules.py`）**
 
-1. 三劫循环/假生类简化局面：位置超级劫下重复历史局面非法（`superko`）。
-2. 初次出现的新局面合法。
-3. Pass 不改变局面，不因重复局面判非法。
-4. 历史包含初始空棋盘：若某序列回到空棋盘，非法。
+1. 简单劫非法回提产生 `ko`；位置超级劫下重复历史局面产生 `superko`。
+2. 长循环形成的重复历史局面在 `POSITIONAL_SUPERKO` 下被拒绝，而在 `SIMPLE` 下可能允许，断言统一枚举差异。
+3. Pass 行为、历史集合更新与初始局面包含在现状测试中覆盖；未单设 `rules_superko.json`，需求由上述 Domain 单测满足。
 
 **`rules_edge.json`（边界与流程）**
 
@@ -191,22 +190,27 @@ tests/
 - 加载器：`tests/unit/domain/test_rules_json_cases.py`，校验顶层字段白名单（`schema_version`/`name`/`description`/`rule_variants`/`cases`）、case 字段白名单（`id`/`description`/`board_size`/`komi`/`stones`/`setup_moves`/`to_play`/`moves`/`expect`）、`expect.error` 字段（`at_move`/`legal`/`reason`）与 `moves[i].expect` 字段（`legal`/`reason`）。
 - `to_play`：可选，静态摆子后的当前行棋方，缺省 `black`。
 - `expect.final` 支持字段：`board_size`、`next_player`、`stones`、`empty_points_checked`、`captures`、`last_move`、`passes`、`move_number`、`status`、`result`、`komi`、`liberties`（`liberties` 为 `[{point, count}]`）。
-- 阶段 B 已落地 4 个独立 JSON 文件（`rules_basic.json` / `rules_capture.json` / `rules_ko.json` / `rules_edge.json`，共 27 例）；`rules_superko.json` 按计划在阶段 C 启用。
-- 集成测试 `tests/integration/test_engine_flow.py` 使用模拟 GTP 传输桩验证 Controller + KataGoEngine 全链路，不依赖本机安装 KataGo。
+- 已落地 4 个独立 JSON 文件（`rules_basic.json` / `rules_capture.json` / `rules_ko.json` / `rules_edge.json`，共 27 例）；阶段 C 未新增 `rules_superko.json`，位置超级劫改由 `tests/unit/domain/test_board_and_rules.py` 覆盖（见上）。
+- 集成测试 `tests/integration/test_engine_flow.py` 使用模拟 GTP 传输桩验证 Controller + KataGoEngine 全链路，不依赖本机安装 KataGo；真实 KataGo 落子与终局请求通过显式手工脚本验证（阶段 C 实测 `gtp` 启动、`genmove` 与 `final_score` 返回正常）。
+
+### 4.5 阶段 C 实现落位说明
+
+- **实际测试目录**：`tests/unit/domain/`（`test_board_and_rules.py`、`test_rules_json_cases.py`、`test_scoring.py`）、`tests/unit/application/`（`test_game_session.py`、`test_game_controller.py`）、`tests/unit/infrastructure/`（`test_infrastructure.py`、`test_sgf.py`）、`tests/integration/test_engine_flow.py`、`tests/gui/`（`test_gui.py`、`test_responsiveness.py`）、`tests/stability/test_stability.py`、`tests/architecture/test_layer_rules.py`。
+- **规则与劫**：`test_board_and_rules.py` 覆盖多块同时提子、气/边界、简单劫、位置超级劫与长循环拒绝；独立 JSON 用例补充基础/提子/边角规则。
+- **本地计分与悔棋**：`test_scoring.py` 覆盖数目、死子移除、中立区域、保守自动死子建议与开放棋块不误判；`test_game_session.py` / `test_game_controller.py` 覆盖人机成组撤销、AI 思考中/终局后不可悔棋、死子重算与存档交互。
+- **真实引擎与恢复**：`test_infrastructure.py` 通过假 GTP 子进程验证超时、退出、栈溢出/非法响应恢复；`test_engine_flow.py` 验证 Controller+Engine 集成；阶段 C 真实联调以手动脚本验证 `KataGoEngine.start/sync_position/genmove/final_score/stop`。
+- **SGF 与尺寸**：`test_sgf.py` 覆盖导出导入往返、提子/终局/尺寸/非法输入；`test_gui.py` 覆盖 9/13/19 路键盘落子边界与 SGF 菜单流程。
+- **GUI 响应与稳定性**：`test_responsiveness.py` 验证 AI 思考时事件循环与菜单响应；`test_stability.py` 覆盖多盘连续操作；架构测试验证分层约束。
 
 ## 5. 各测试层详细计划
 
-### 5.1 Domain 单元测试（`tests/domain/`）
+### 5.1 Domain 单元测试（实际：`tests/unit/domain/`）
 
-- `test_board.py`：坐标边界、`neighbors`（角/边/中）、不可变性（`place`/`remove` 不修改原对象）、`canonical_bytes` 唯一性/确定性、`from_rows` 校验。
-- `test_rules_legality.py`：覆盖 `check_legality` 所有枚举原因与优先级（越界 → 占用 → 自杀/提子 → 劫争）。
-- `test_rules_capture.py`：串/气 DFS、提子移除、多串同时提、提子计数。
-- `test_rules_ko_superko.py`：`SIMPLE` 与 `POSITIONAL_SUPERKO` 两种规则分参数化（阶段 B 覆盖简单劫；位置超级劫在阶段 C T-C02 补齐并通过）；历史集合更新、Pass 行为。
-- `test_rules_pass_resign.py`：`apply_pass`、连续 Pass 终局、`resign`、终局后拒绝落子。
+- `test_board_and_rules.py`：坐标边界、`neighbors`、不可变性、规范化棋盘、落子合法性/提子（含多块同时提子与边界气）、简单劫/位置超级劫、Pass/认输/终局等（阶段 C T-C01/T-C02 已补全）。
 - `test_rules_json_cases.py`：参数化加载 `tests/acceptance/independent/*.json`，逐 case 执行，失败信息包含 `file::case_id`。
-- `test_scoring.py`：`GameResult` 映射与完整版本地计分（完整版本地计分属阶段 C T-C09；阶段 B 仅做结果模型/MVP 引擎结果映射，本地计分测试可在 T-C09 时补齐，不得对规则测试 `xfail`）。
+- `test_scoring.py`：`GameResult` 映射、移除死子数目、单方围空/中立区处理、白贴目、保守自动死子建议（封闭死子建议、开放棋块不误判、双眼/复杂死活保护）——阶段 C T-C09 本地计分已启用并通过。
 
-### 5.2 Application 状态机测试（`tests/application/`）
+### 5.2 Application 状态机测试（实际：`tests/unit/application/`）
 
 `test_game_session.py`：
 - 初始 `IDLE` → `start_new_game()` → `HUMAN_TURN`；人类执黑先手。
@@ -217,21 +221,21 @@ tests/
 - 非法阶段调用（AI_THINKING 时落子/Pass/认输/undo）被拒绝且状态不变。
 - 快照往返：`to_snapshot` → `from_snapshot` 后状态、历史步数、悔棋能力一致；损坏快照抛错。
 
-`test_undo.py`：
+`test_game_session.py` 内也覆盖分组悔棋与快照恢复；其余悔棋边界： 
 - 人落子 + AI 应手后 `can_undo=True`；`undo` 后棋盘/提子/`current_player=BLACK`/`last_move`/劫历史恢复到人类落子前。
 - 连续两组落子后 undo 仅撤销最近一组。
 - 仅有人类一步（AI_THINKING 中）不可 undo；`GAME_OVER` 不可 undo；初始局面不可 undo。
 - undo 包含 Pass 的组合；undo 后位置超级劫历史也回退（可重复此前被判非法的局面？按恢复后的历史判断，符合规则定义）。
 - 人类落子非法被拒后 `can_undo` 不变。
 
-`test_game_controller.py`（重点）：
+`test_game_controller.py`（重点，含阶段 C 本地计分、死子重算、AI 思考/终局悔棋边界与响应回调）：
 - 使用 `FakeAiEngine` + 手动 `ControllableTaskRunner`（保存 task 与回调，测试显式触发成功/失败）验证：
   1. 合法人类落子触发一次 `sync_position` + `genmove`，AI 返回后状态切换。
   2. 非法落子不触发引擎调用，状态栏收到错误文本。
   3. AI_THINKING 期间重复 Enter/P/R/Ctrl+Z 被拒绝，引擎不重复请求，phase 保持。
   4. AI 超时/异常 → 自动回滚本轮人类落子，回到 `HUMAN_TURN`，状态栏错误提示，后续可重新落子。
   5. 过期结果：AI 在途时新建对局或打开对局或悔棋（构造可控），旧回调到达被丢弃，不污染新对局。
-  6. 连续 Pass：人类 Pass 后 AI Pass（或 AI 已 Pass 后人类 Pass）→ `GAME_OVER` + `final_score` 请求；成功填充结果；失败显示失败状态并可 `retry_final_score` 成功。
+  6. 连续 Pass：人类 Pass 后 AI Pass（或 AI 已 Pass 后人类 Pass）→ `GAME_OVER` + 本地 `AreaScorer` 计分（`dead_stones` 为保守建议）；调用 `rescore_with_dead_stones` 重算成功；本地计分异常时进入失败状态并可 `retry_final_score` 恢复。
   7. AI 认输 → `GAME_OVER` 结果立即可用。
   8. 保存守卫：AI_THINKING 时 `save_game` 返回 False；稳定阶段保存成功且调用 repository。
   9. 打开损坏存档返回 False 并保持当前对局不变，状态栏收到错误。
@@ -239,7 +243,7 @@ tests/
 
 `test_persistence_flow.py`：真实 `GameRepositoryImpl` + 临时目录，与 Controller 联合验证保存→新建→打开恢复所有状态与悔棋历史；非法 JSON/缺字段/版本不支持/重放非法走子报 `PersistenceError`。
 
-### 5.3 Infrastructure 测试（`tests/infrastructure/`）
+### 5.3 Infrastructure 测试（实际：`tests/unit/infrastructure/` + `tests/integration/`）
 
 `test_gtp_client.py`（用测试临时生成的 Python 假 GTP 子进程脚本，不依赖 KataGo）：
 - 成功响应解析（`= ...` + 空行）、多行响应。
@@ -261,13 +265,13 @@ tests/
 - 配置默认创建、读取、损坏回退默认；原子写入（临时文件清理）。
 - 存档保存/读取往返；schema 版本缺失/不支持；字段类型错误；坐标越界；actor/color 不一致；写入不可写目录报 `PersistenceError` 且不破坏原文件。
 
-`test_sgf.py`（完整版实现后启用）：生成/解析 SGF 往返、Pass、贴目/棋盘尺寸、非法输入报错。
+`test_sgf.py`（阶段 C 已启用）：生成/解析 SGF 往返、Pass、提子/终局结果/棋盘尺寸、非法输入报错。
 
-`test_real_engine.py`（`@pytest.mark.real_engine`）：
-- 用环境变量指向本机 KataGo 执行 `start` → `sync_position` → `genmove`（至少返回合法点或 pass）→ `final_score` 可解析 → `stop` 后无进程残留。
-- 默认测试运行排除该 marker（如 `pytest -m "not real_engine"`）；阶段 C（T-C04/T-C05 真实 KataGo 联调）时显式执行并记录结果。
+`test_infrastructure.py` 另覆盖 GTP 超时/进程退出/非法响应的恢复、配置默认/损坏回退、存档原子读写与校验。
 
-### 5.4 Presentation / GUI 测试（`tests/presentation/`）
+真实 KataGo（T-C04/T-C05）：项目未落盘 `test_real_engine.py`，阶段 C 通过显式脚本 `D:/Working/writing/temp/stage_c_real_katago_smoke.py` 实测 `start → sync_position → genmove → final_score → stop`（结果 `AI_MOVE 4 2, FINAL_SCORE white +0.5`，退出无残留）；该脚本为一次性联调产物，不纳入 pytest 套件。
+
+### 5.4 Presentation / GUI 测试（实际：`tests/gui/`，阶段 C 覆盖响应性/13 路/SGF/死子弹窗）
 
 使用 `pytest-qt`，在 `conftest.py` 中设置 `QT_QPA_PLATFORM=offscreen` 并注入 `FakeAiEngine` + 同步任务执行器 + 临时 Config/Repo。
 
@@ -314,11 +318,11 @@ tests/
 | AC-002 | 方向键光标移动、钳制、预览、非法视觉提示 | `test_board_widget.py`、`test_main_window.py` | 视觉检查 |
 | AC-003 | 自动重复可用且可控（松键/失焦停止） | `test_keyboard_controller.py` | 手工按住方向键 |
 | AC-004 | 规则正确（提子、气、禁着点、中国规则、贴目） | `test_rules_*.py`、JSON 用例 `rules_basic/capture` | — |
-| AC-005 | 基础劫（MVP）/位置超级劫（完整版）正确 | JSON `rules_ko/superko` + `test_rules_ko_superko.py` | — |
+| AC-005 | 基础劫与位置超级劫正确 | JSON `rules_ko` + `test_board_and_rules.py` 的简单劫/超级劫/长循环用例 | — |
 | AC-006 | 状态机正确：人类/校验/AI/终局阶段转换 | `test_game_session.py`、`test_game_controller.py` | — |
-| AC-007 | 终局计分正确（MVP 引擎辅助，完整版本地） | `test_game_controller.py` 计分流程、`test_scoring.py`（完整版）、`test_real_engine.py` | 真实引擎终局手测 |
+| AC-007 | 终局计分正确（阶段 C 本地数子） | `test_scoring.py`、`test_game_controller.py` 的连续 Pass/死子重算流程、`test_sgf.py` 终局结果 | 真实引擎 `final_score` 冒烟脚本 |
 | AC-008 | 悔棋恢复棋盘/提子/当前方/劫历史 | `test_undo.py`、`test_game_session.py` | — |
-| AC-009 | 存读档往返与错误处理（JSON MVP；SGF 完整版） | `test_persistence.py`、`test_persistence_flow.py`、`test_sgf.py` | 手动另存/打开 |
+| AC-009 | 存读档往返与错误处理（JSON 与 SGF） | `test_infrastructure.py` 存档用例、`test_game_controller.py` 存读档流程、`test_sgf.py`、`test_gui.py` SGF 菜单流程 | 手动另存/打开 |
 | AC-010 | 引擎超时/异常不挂起、过期结果不污染 | `test_gtp_client.py`、`test_game_controller.py` | 断开引擎手测 |
 | AC-011 | 回归测试通过、尺寸/难度/主题可扩展 | 全量 pytest、`test_board_widget.py` 多尺寸、参数化难度 | 手工切换 |
 | AC-012 | 无类型错误与明显 lint | `ruff check .`、`mypy src` | — |
@@ -327,7 +331,7 @@ tests/
 | AC-021 | 稳定性：连续多盘/悔棋/存读档/无崩溃 | 控制器/会话压力用例（如 50 盘快速开关循环） | 手工连续对局 |
 | AC-022 | 架构约束：Domain 不依赖 GUI/引擎，GUI 不直接改领域状态 | `tests/architecture/test_layer_rules.py`（import AST 检查）；代码评审 | — |
 | AC-023 | Domain 测试离线独立运行（无 GUI/KataGo/网络） | `pytest tests/domain` 在纯环境运行 | — |
-| AC-024 | 引擎调用不阻塞 GUI 主线程 | `test_game_controller.py` 异步任务断言 + GUI 测试中使用阻塞假引擎验证窗口仍响应 | 真实引擎思考时操作菜单 |
+| AC-024 | 引擎调用不阻塞 GUI 主线程 | `test_game_controller.py` 异步任务断言 + `tests/gui/test_responsiveness.py` 阻塞假引擎下窗口/菜单仍响应 | 真实引擎思考时操作菜单 |
 
 > 阶段 B/C 实现时，`tests/architecture/test_layer_rules.py` 通过 AST 检查各层 import 白名单与禁止项；Domain 测试可在未安装 PySide6 的临时解释器/隔离 venv 验证可选。
 
@@ -339,18 +343,17 @@ tests/
 - 日志测试不依赖真实时间/日志文件轮转细节，使用 `caplog`。
 - 时间相关测试使用可注入时钟/超时参数，避免长时间 sleep（单测总时长目标 < 30 秒，不含真实引擎测试与打包）。
 
-## 8. 执行命令与环境（阶段 B/C 起生效）
+## 8. 执行命令与环境（阶段 B/C 实测）
 
 ```powershell
 # 在项目根（项目：keyboard-go）下
-.\.venv\Scripts\python.exe -m pytest tests\domain -q
-.\.venv\Scripts\python.exe -m pytest -q -m "not real_engine"
-.\.venv\Scripts\python.exe -m pytest -q -m real_engine   # 需配置 KATAGO_EXE / KATAGO_MODEL
-.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest tests\unit\domain -q
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check src tests
 .\.venv\Scripts\python.exe -m mypy src
 ```
 
-GUI 测试需设置 `$env:QT_QPA_PLATFORM = "offscreen"`（`conftest.py` 亦可自动设置；`pytest-qt` 可用时）。
+GUI 测试需设置 `$env:QT_QPA_PLATFORM = "offscreen"`（或通过 `conftest.py` 自动设置）。真实 KataGo 联调不属于默认 pytest 套件：使用 `D:/Working/writing/temp/stage_c_real_katago_smoke.py` 并按 `%APPDATA%/KeyboardGo/config.json` 中 `executable` / `model_path` / `config_path` 配置运行。
 
 ## 9. 缺陷分级与通过标准
 

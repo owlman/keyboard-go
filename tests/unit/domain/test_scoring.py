@@ -7,7 +7,7 @@ import pytest
 from keyboard_go.domain.board import Board, Player, Point
 from keyboard_go.domain.game_state import GameState, GameStatus, RuleSet
 from keyboard_go.domain.rules import apply_pass
-from keyboard_go.domain.scoring import AreaScorer, IllegalScoreError
+from keyboard_go.domain.scoring import AreaScorer, IllegalScoreError, list_stone_groups
 
 
 def finished_with_rows(rows: list[str], komi: float = 7.5) -> GameState:
@@ -92,6 +92,125 @@ def test_scoring_requires_finished_game() -> None:
     assert score.white_area == 7.5
     assert score.winner is Player.WHITE
     assert score.margin == 7.5
+
+
+def test_dead_stone_marking_removes_stone_and_converts_territory() -> None:
+    state = finished_with_rows(
+        [
+            "BBB",
+            "B.W",
+            "BBB",
+        ],
+        komi=0.0,
+    )
+    before = AreaScorer.score(state)
+    assert before.black_area == 7
+    assert before.white_area == 1
+    assert before.winner is Player.BLACK
+    assert before.margin == 6
+
+    after = AreaScorer.score(state, frozenset({Point(1, 2)}))
+    assert after.black_area == 9
+    assert after.white_area == 0
+    assert after.winner is Player.BLACK
+    assert after.margin == 9
+    with pytest.raises(ValueError):
+        AreaScorer.score(state, frozenset({Point(1, 1)}))  # empty point
+    with pytest.raises(ValueError):
+        AreaScorer.score(state, frozenset({Point(3, 0)}))  # out of bounds
+
+
+def test_suggest_dead_stones_marks_enclosed_group_and_preserves_two_eyes() -> None:
+    enclosed = finished_with_rows(
+        [
+            ".......",
+            ".BBBBB.",
+            ".B...B.",
+            ".B.W.B.",
+            ".B...B.",
+            ".BBBBB.",
+            ".......",
+        ],
+        komi=7.5,
+    )
+    assert AreaScorer.suggest_dead_stones(enclosed) == frozenset({Point(3, 3)})
+
+    two_eyes = finished_with_rows(
+        [
+            ".........",
+            ".BBBBBBB.",
+            ".BWWWWWB.",
+            ".BW.W.WB.",
+            ".BWWWWWB.",
+            ".BBBBBBB.",
+            ".........",
+            ".........",
+            ".........",
+        ],
+        komi=7.5,
+    )
+    suggested = AreaScorer.suggest_dead_stones(two_eyes)
+    white_points = {
+        Point(row, col)
+        for row in range(9)
+        for col in range(9)
+        if two_eyes.board.get(Point(row, col)) is Player.WHITE
+    }
+    assert suggested.isdisjoint(white_points)
+
+
+def test_suggest_dead_stones_keeps_open_board_groups_alive() -> None:
+    rows = ["." * 13 for _ in range(13)]
+    rows[4] = "....BBB......"
+    rows[5] = "....B.B......"
+    rows[6] = "....B.B......"
+    rows[8] = "........WW..."
+    rows[9] = "........WW..."
+    state = finished_with_rows(rows)
+    assert AreaScorer.suggest_dead_stones(state) == frozenset()
+
+
+def test_list_stone_groups_groups_connected_stones() -> None:
+    state = finished_with_rows(
+        [
+            "BB.W.",
+            "B..W.",
+            ".B.W.",
+            ".....",
+            ".....",
+        ]
+    )
+    groups = list_stone_groups(state.board)
+    assert len(groups) == 3
+    by_color = {}
+    for color, points in groups:
+        by_color.setdefault(color, []).append(points)
+    assert sorted(len(p) for p in by_color[Player.BLACK]) == [1, 3]
+    assert len(by_color[Player.WHITE]) == 1
+    assert by_color[Player.WHITE][0] == frozenset(
+        {Point(0, 3), Point(1, 3), Point(2, 3)}
+    )
+
+
+def test_komi_and_black_white_margin_are_exact() -> None:
+    full_black = finished_with_rows(
+        [
+            "BBB",
+            "BBB",
+            "BBB",
+        ],
+        komi=7.5,
+    )
+    score = AreaScorer.score(full_black)
+    assert score.black_area == 9
+    assert score.white_area == 7.5
+    assert score.winner is Player.BLACK
+    assert score.margin == 1.5
+
+    white_favored = replace(full_black, rules=RuleSet(komi=9.5))
+    score2 = AreaScorer.score(white_favored)
+    assert score2.winner is Player.WHITE
+    assert score2.margin == 0.5
 
 
 def test_result_immutability() -> None:
