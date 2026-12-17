@@ -7,6 +7,9 @@ __pycache__/
 *.py[cod]
 *.pyo
 
+# KataGo runtime logs
+gtp_logs/
+
 # Test / tool caches
 .pytest_cache/
 .mypy_cache/

@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog
 from tests.conftest import FakeEngine, make_controller, white_point
 
+from keyboard_go.application.config import EngineConfig
 from keyboard_go.application.game_session import GameConfig, GamePhase
 from keyboard_go.domain.board import Player, Point
 from keyboard_go.infrastructure.persistence import AppConfig, ConfigStore, default_app_config
@@ -208,6 +209,43 @@ def test_main_window_undo_resign_new_game_and_dialogs(
 
     over_dialog = GameOverDialog(controller.session.state.result)
     assert over_dialog.windowTitle() == "对局结束"
+
+
+def test_main_window_engine_preflight_banner_and_recovery(
+    qtbot, window
+) -> None:
+    win, controller, engine, store, tmp_path, monkeypatch = window
+    assert win.engine_label.text() == "AI：未配置"
+    assert win.error_banner.isVisible()
+    assert "未找到 KataGo 可执行文件" in win.error_banner.text()
+    assert "设置" in win.error_banner.text()
+
+    # 运行时引擎错误同样进入持续可见横幅，不再只写一行容易错过的状态栏。
+    win.on_status_message(
+        "AI 思考失败（未找到 KataGo 可执行文件：katago），已撤回刚才的落子，请检查 KataGo 设置后重试",
+        "error",
+    )
+    qtbot.wait(10)
+    assert win.error_banner.isVisible()
+    assert "AI 思考失败" in win.error_banner.text()
+
+    # 在设置中指向真实存在的文件后，启动预检横幅消失、状态恢复为就绪。
+    exe = tmp_path / "katago.exe"
+    model = tmp_path / "model.bin.gz"
+    exe.write_bytes(b"x")
+    model.write_bytes(b"x")
+    fixed_cfg = AppConfig(
+        engine=EngineConfig(executable=exe, model_path=model),
+        difficulty="normal",
+        board_size=9,
+        komi=7.5,
+        theme="classic",
+    )
+    monkeypatch.setattr(win, "_show_settings_dialog", lambda: fixed_cfg)
+    win._open_settings()
+    qtbot.wait(10)
+    assert not win.error_banner.isVisible()
+    assert win.engine_label.text() == "AI：就绪"
 
 
 def test_main_window_settings_theme_and_save_open(

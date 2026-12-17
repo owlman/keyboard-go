@@ -1,10 +1,10 @@
 # keyboard-go
 
-纯键盘操作的桌面围棋游戏，使用 Python + PySide6 实现，可选连接 KataGo 引擎作为 AI 对手。
+纯键盘操作的桌面围棋游戏，使用 Python + PySide6 实现，通过 KataGo 引擎提供 AI 对手。
 
 ## 特性
 
-- **纯键盘操作**：方向键移动光标、Enter 落子、P Pass、R 认输、Z 悔棋、空格打开菜单、Esc 取消。
+- **纯键盘操作**：方向键移动光标、Enter 落子、P Pass、R 认输、Ctrl+Z 悔棋、空格打开菜单、Esc 取消。
 - **完整围棋规则（MVP）**：提子、气、禁着点、简单劫、Pass、认输、终局计分（AI 引擎）。
 - **本地 AI**：通过 GTP 协议调用 KataGo，AI 思考在后台线程执行，不阻塞界面。
 - **人机对局状态机**：新对局、悔棋、认输、重试终局计分、保存/读取存档（JSON，`.kgsave.json`）。
@@ -15,7 +15,7 @@
 
 - Python >= 3.12（推荐 3.14）
 - `PySide6-Essentials>=6.10`
-- KataGo（可选；未配置时只能进行本地规则流程，AI 落子会提示引擎错误）
+- KataGo（必需；人机对弈的 AI 落子与终局计分都依赖它。未配置或文件缺失时，窗口顶部会显示持续可见的警告横幅，状态栏显示「AI：未配置」；此时按 Enter 落子会因 AI 无法应手而按规则撤回，并显示错误横幅）
 
 ## 安装与运行
 
@@ -25,10 +25,12 @@ python -m venv .venv
 .venv\Scripts\python.exe src\main.py
 ```
 
-配置 KataGo 的三种方式（按优先级）：程序内「设置」对话框、环境变量 `KATAGO_EXE` / `KATAGO_MODEL` / `KATAGO_CONFIG`、默认值（`katago` / `model.bin.gz`）。配置文件默认位于：
+配置 KataGo 的三种方式（按优先级）：程序内「设置」对话框、环境变量 `KATAGO_EXE` / `KATAGO_MODEL` / `KATAGO_CONFIG`、默认值（`katago` / `model.bin.gz`；裸命令名也会通过 `PATH` 解析）。配置文件默认位于：
 
 - Windows：`%APPDATA%\KeyboardGo\config.json`
 - 其他系统：`~/.config/KeyboardGo/config.json`
+
+当前实验环境已安装 KataGo v1.19.0（Eigen/CPU）与模型 `kata1-b18c384nbt-s9996604416-d4316597426.bin.gz` 到 `%APPDATA%\KeyboardGo\katago\`，并在 `%APPDATA%\KeyboardGo\config.json` 中写入对应的 `executable`、`model_path` 与 `config_path`（`default_gtp.cfg`）。如果启动时看到顶部警告，请按 Space 打开菜单 → 设置… 核对三条路径。
 
 ## 键盘操作
 
@@ -38,7 +40,7 @@ python -m venv .venv
 | Enter / 小键盘 Enter | 确认落子 |
 | P | Pass |
 | R | 认输 |
-| Z | 悔棋 |
+| Ctrl+Z | 悔棋 |
 | N | 新建对局 |
 | S | 保存对局 |
 | O | 打开存档 |

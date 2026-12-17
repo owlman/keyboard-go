@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from keyboard_go.application.config import missing_engine_files, resolve_engine_executable
 from keyboard_go.application.game_controller import EngineFinalScore
 from keyboard_go.application.game_session import Difficulty, GameConfig, GameSession
 from keyboard_go.domain.board import Player, Point
@@ -219,6 +220,40 @@ def test_kata_engine_errors(tmp_path: Path) -> None:
     )
     engine3 = KataGoEngine(cfg, transport=resign_transport)
     assert engine3.genmove(Player.BLACK, diff, game_cfg).resign is True
+
+
+def test_kata_engine_resolves_bare_executable_from_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_exe = tmp_path / "katago.exe"
+    fake_exe.write_bytes(b"x")
+    model = tmp_path / "model.bin.gz"
+    model.write_bytes(b"x")
+    monkeypatch.setattr(
+        "keyboard_go.application.config.shutil.which",
+        lambda name: str(fake_exe) if name == "katago" else None,
+    )
+    assert resolve_engine_executable(Path("katago")) == fake_exe
+    cfg = EngineConfig(Path("katago"), model)
+    assert missing_engine_files(cfg) == []
+    transport = FakeTransport({"name": "KataGo"})
+    engine = KataGoEngine(cfg, transport=transport)
+    engine.start()
+    assert transport.started[0][0] == str(fake_exe)
+    assert transport.started[0][1] == ("gtp", "-model", str(model))
+
+
+def test_missing_engine_files_reports_each_missing_item(tmp_path: Path) -> None:
+    cfg = EngineConfig(
+        tmp_path / "missing.exe",
+        tmp_path / "missing.bin",
+        tmp_path / "missing.cfg",
+    )
+    missing = missing_engine_files(cfg)
+    assert len(missing) == 3
+    assert any("可执行文件" in item for item in missing)
+    assert any("模型文件" in item for item in missing)
+    assert any("配置文件" in item for item in missing)
 
 
 def test_config_store_and_repository_roundtrip(tmp_path: Path) -> None:

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -57,6 +58,29 @@ def default_app_data_dir() -> Path:
     if appdata:
         return Path(appdata) / "KeyboardGo"
     return Path.home() / ".config" / "KeyboardGo"
+
+
+def resolve_engine_executable(executable: Path) -> Path | None:
+    """Resolve a configured KataGo executable, including bare names on PATH."""
+    if executable.is_file():
+        return executable
+    if not executable.is_absolute() and executable.parent == Path("."):
+        found = shutil.which(str(executable))
+        if found:
+            return Path(found)
+    return None
+
+
+def missing_engine_files(config: EngineConfig) -> list[str]:
+    """Return human-readable descriptions of missing KataGo files."""
+    missing: list[str] = []
+    if resolve_engine_executable(config.executable) is None:
+        missing.append(f"KataGo 可执行文件：{config.executable}")
+    if not config.model_path.is_file():
+        missing.append(f"KataGo 模型文件：{config.model_path}")
+    if config.config_path is not None and not config.config_path.is_file():
+        missing.append(f"KataGo 配置文件：{config.config_path}")
+    return missing
 
 
 def default_app_config() -> AppConfig:

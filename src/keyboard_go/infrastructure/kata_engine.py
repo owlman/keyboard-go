@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
-from keyboard_go.application.config import EngineConfig
+from keyboard_go.application.config import EngineConfig, resolve_engine_executable
 from keyboard_go.application.game_controller import EngineFinalScore, EngineMove
 from keyboard_go.application.game_session import Difficulty, GameConfig
 from keyboard_go.domain.board import Player, Point
@@ -85,7 +85,8 @@ class KataGoEngine:
         if self._gtp.is_alive():
             return
         config = self._config
-        if not config.executable.is_file():
+        executable = resolve_engine_executable(config.executable)
+        if executable is None:
             raise GtpProcessError(
                 f"未找到 KataGo 可执行文件：{config.executable}，请在设置中配置"
             )
@@ -101,7 +102,7 @@ class KataGoEngine:
         if config.config_path is not None:
             args += ["-config", str(config.config_path)]
         self._gtp.start(
-            config.executable, args, startup_timeout_s=config.startup_timeout_s
+            executable, args, startup_timeout_s=config.startup_timeout_s
         )
         try:
             self._gtp.send("name", timeout_s=config.startup_timeout_s)

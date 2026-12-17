@@ -19,7 +19,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from keyboard_go.application.config import AppConfig, AppConfigStore, default_app_config
+from keyboard_go.application.config import (
+    AppConfig,
+    AppConfigStore,
+    default_app_config,
+    missing_engine_files,
+)
 from keyboard_go.application.game_controller import GameController
 from keyboard_go.application.game_session import GameConfig, GamePhase, get_difficulty
 from keyboard_go.domain.board import Point
@@ -134,6 +139,8 @@ class MainWindow(QMainWindow):
         self._on_config_changed = on_config_changed
         self._dirty = False
         self._last_status_level = "info"
+        self._engine_preflight_message: str | None = None
+        self._engine_runtime_error: str | None = None
         self.setWindowTitle("键盘围棋 Keyboard Go")
         self.resize(900, 780)
 
@@ -149,6 +156,7 @@ class MainWindow(QMainWindow):
         self._menu_overlay.closed.connect(self._close_menu)
         self._menu_overlay.action_triggered.connect(self._on_overlay_action)
         self._controller.set_listener(self)
+        self._update_engine_preflight()
         self._refresh_ui()
 
     # ----- construction -----
@@ -174,6 +182,13 @@ class MainWindow(QMainWindow):
         )
         top_layout.addWidget(self.hint_label, 1)
         layout.addWidget(top_bar)
+
+        self.error_banner = QLabel("", central)
+        self.error_banner.setObjectName("errorBanner")
+        self.error_banner.setWordWrap(True)
+        self.error_banner.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.error_banner.hide()
+        layout.addWidget(self.error_banner)
 
         self.board = BoardWidget(central)
         layout.addWidget(self.board, 1)
@@ -316,6 +331,7 @@ class MainWindow(QMainWindow):
         self._update_preview()
 
     def _confirm_move(self) -> None:
+        self._clear_engine_runtime_error()
         self.board.clear_illegal_hint()
         cursor = self.board.cursor_point
         ok = self._controller.submit_human_move(cursor)
@@ -327,6 +343,7 @@ class MainWindow(QMainWindow):
             )
 
     def _pass(self) -> None:
+        self._clear_engine_runtime_error()
         self.board.clear_illegal_hint()
         if self._controller.submit_human_pass():
             self._dirty = True
@@ -480,6 +497,8 @@ class MainWindow(QMainWindow):
                     self._show_status(f"保存配置失败：{exc}", "error")
             if self._on_config_changed is not None:
                 self._on_config_changed(new_config)
+            self._update_engine_preflight()
+            self._refresh_ui()
             self._show_status("设置已保存", "info")
         self._refocus_board()
 
@@ -516,6 +535,48 @@ class MainWindow(QMainWindow):
     def on_status_message(self, text: str, level: str) -> None:
         self._show_status(text, level)
 
+    def _update_engine_preflight(self) -> None:
+        missing = missing_engine_files(self._app_config.engine)
+        if missing:
+            self._engine_preflight_message = (
+                "AI 引擎尚未配置：未找到 "
+                + "；".join(missing)
+                + "。当前每步落子都会因 AI 无法应手而撤回；"
+                "请按 Space 打开菜单 → 设置… 配置 KataGo 路径。"
+            )
+            self._engine_runtime_error = None
+            self._show_error_banner(self._engine_preflight_message, level="warning")
+        else:
+            self._engine_preflight_message = None
+            self._engine_runtime_error = None
+            self.error_banner.hide()
+
+    def _clear_engine_runtime_error(self) -> None:
+        if self._engine_runtime_error is None:
+            return
+        self._engine_runtime_error = None
+        if self._engine_preflight_message is not None:
+            self._show_error_banner(self._engine_preflight_message, level="warning")
+        else:
+            self.error_banner.hide()
+
+    def _show_error_banner(self, text: str, level: str = "error") -> None:
+        if level == "warning":
+            style = (
+                "QLabel { background-color: #FFF3CD; color: #7A4B00;"
+                " border: 1px solid #F0C36D; border-radius: 4px;"
+                " padding: 8px 10px; margin: 4px 8px; }"
+            )
+        else:
+            style = (
+                "QLabel { background-color: #FDECEA; color: #8B1E1E;"
+                " border: 1px solid #F5C2C0; border-radius: 4px;"
+                " padding: 8px 10px; margin: 4px 8px; }"
+            )
+        self.error_banner.setStyleSheet(style)
+        self.error_banner.setText(text)
+        self.error_banner.show()
+
     def on_game_over(
         self, result: GameResult | None, pending_score: bool
     ) -> None:
@@ -544,6 +605,15 @@ class MainWindow(QMainWindow):
         self._last_status_level = level
         self.status_label.setText(text)
         self.statusBar().showMessage(text)
+        if level == "error":
+            engine_related = any(
+                marker in text for marker in ("KataGo", "AI 思考失败", "终局")
+            )
+            if engine_related:
+                self._engine_runtime_error = text
+                if self._engine_preflight_message is None:
+                    self.engine_label.setText("AI：异常")
+                self._show_error_banner(text, level="error")
 
     def _refresh_ui(self) -> None:
         session = self._controller.session
@@ -571,12 +641,16 @@ class MainWindow(QMainWindow):
         )
         difficulty = get_difficulty(session.config.difficulty)
         self.difficulty_label.setText(f"难度：{difficulty.label}")
-        if phase is GamePhase.AI_THINKING or self._controller.is_thinking:
+        if self._engine_preflight_message is not None:
+            self.engine_label.setText("AI：未配置")
+        elif phase is GamePhase.AI_THINKING or self._controller.is_thinking:
             self.engine_label.setText("AI：思考中…")
         elif phase is GamePhase.GAME_OVER:
             self.engine_label.setText("AI：对局结束")
         elif phase is GamePhase.IDLE:
             self.engine_label.setText("AI：等待开局")
+        elif self._engine_runtime_error is not None:
+            self.engine_label.setText("AI：异常")
         else:
             self.engine_label.setText("AI：就绪")
         self.setWindowTitle(
