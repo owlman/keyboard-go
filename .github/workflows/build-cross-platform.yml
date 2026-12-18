@@ -49,7 +49,9 @@ jobs:
           ls -la dist
           if [ "${{ runner.os }}" = "Windows" ]; then
             test -f dist/KeyboardGo.exe
-            mv dist/KeyboardGo.exe "dist/${{ matrix.binary }}"
+            if [ "${{ matrix.binary }}" != "KeyboardGo.exe" ]; then
+              mv dist/KeyboardGo.exe "dist/${{ matrix.binary }}"
+            fi
           else
             test -f dist/KeyboardGo
             mv dist/KeyboardGo "dist/${{ matrix.binary }}"
