@@ -1,24 +1,36 @@
 # keyboard-go
 
-纯键盘操作的桌面围棋游戏，使用 Python + PySide6 实现，通过 KataGo 引擎提供 AI 对手。
+[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Qt](https://img.shields.io/badge/Qt-PySide6-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## 特性
+纯键盘操作的桌面围棋游戏，使用 Python + PySide6 实现，通过 KataGo 引擎提供 AI 对手。项目同时是一次 AI Agent 编程能力验证实验：从需求规格、独立编码到维护迭代，全部过程可追踪、可复现。
 
-- **纯键盘操作**：方向键移动光标、Enter 落子、P Pass、R 认输、Ctrl+Z 悔棋、空格打开菜单、Esc 取消；菜单与对话框均可用键盘操作。
-- **完整围棋规则（阶段 C）**：多块同时提子、气与边界、禁着点、简单劫/位置超级劫（默认超级劫）、Pass、认输、终局本地数目计算。
-- **本地数目计算**：中国规则数子法（活子 + 单方围空 + 白贴目），自动给出保守死子建议，终局可通过“调整死子”对话框手动勾选/取消并重算；复杂死活不依赖引擎即可完成。
-- **本地 AI**：通过 GTP 协议调用 KataGo，AI 思考在后台线程执行，不阻塞界面；超时、进程崩溃/退出、非法响应会提示并回滚本轮人类落子，可重试。
-- **人机对局状态机**：新对局、人机成组悔棋、认输、死子重算、保存/读取存档（JSON，`.kgsave.json`），以及 SGF 导入/导出（落子、终局结果与棋盘尺寸）。
-- **完整棋盘尺寸**：9/13/19 路全部支持，键盘光标、绘制缩放与坐标输入按尺寸自适应。
-- **配置持久化**：棋盘尺寸、贴目、难度、主题、KataGo 可执行文件/模型路径保存在用户配置目录。
+## 功能概览
+
+- **纯键盘操作**：方向键移动光标、Enter 落子、P Pass、R 认输、Ctrl+Z 悔棋、空格打开菜单、Esc 取消；菜单、设置与对话框均可仅用键盘完成。
+- **完整围棋规则**：9/13/19 路棋盘，支持多块同时提子、气与边界、禁着点、简单劫/位置超级劫（默认超级劫）、Pass、认输与终局。
+- **本地数目计算**：中国规则数子法（活子 + 单方围空 + 白贴目），自动给出保守死子建议；终局可在「调整死子」对话框中手动勾选/取消并重算，不依赖引擎即可完成。
+- **KataGo 人机对弈**：通过 GTP 协议调用 KataGo，AI 思考在后台线程执行，不阻塞界面；超时、进程崩溃/退出或非法响应会提示并回滚本轮人类落子，可重试。
+- **对局与存档**：新对局、人机成组悔棋、认输、死子重算；JSON 存档（`.kgsave.json`）与 SGF 导入/导出（落子、终局结果与棋盘尺寸）。
+- **配置持久化**：棋盘尺寸、贴目、难度、主题、KataGo 可执行文件/模型/配置路径保存在用户配置目录。
+- **主题与难度**：经典 / 高对比度两套棋盘配色；简单 / 普通 / 困难三档 AI 难度（通过 KataGo `maxVisits` 与 `maxTime` 控制）。
 
 ## 环境要求
 
-- Python >= 3.12（推荐 3.14）
-- `PySide6-Essentials>=6.10`
-- KataGo（人机对弈的 AI 落子必需；终局本地数目计算不依赖它。未配置或文件缺失时，窗口顶部会显示持续可见的警告横幅，状态栏显示「AI：未配置」；此时按 Enter 落子会因 AI 无法应手而按规则撤回，并显示错误横幅）
+| 组件 | 要求 |
+| --- | --- |
+| Python | >= 3.12（推荐 3.14） |
+| Qt 绑定 | `PySide6-Essentials>=6.10` |
+| AI 引擎 | KataGo（人机对弈必需；本地终局数目计算不依赖它） |
 
-## 安装与运行
+> KataGo 未配置或文件缺失时，窗口顶部会显示持续可见的警告横幅，状态栏显示「AI：未配置」；此时按 Enter 落子会因 AI 无法应手而按规则撤回，并显示错误横幅。
+
+## 快速开始
+
+### 从源码运行
+
+Windows（PowerShell）：
 
 ```powershell
 python -m venv .venv
@@ -26,12 +38,70 @@ python -m venv .venv
 .venv\Scripts\python.exe src\main.py
 ```
 
-配置 KataGo 的三种方式（按优先级）：程序内「设置」对话框、环境变量 `KATAGO_EXE` / `KATAGO_MODEL` / `KATAGO_CONFIG`、默认值（`katago` / `model.bin.gz`；裸命令名也会通过 `PATH` 解析）。配置文件默认位于：
+Linux / macOS：
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python src/main.py
+```
+
+只运行游戏本身而不需要开发工具时，可将 `".[dev]"` 改为 `"."`。
+
+### 使用预构建二进制
+
+在 Windows 上可直接运行 `dist\KeyboardGo.exe`；仓库同时通过 GitHub Actions 生成 Linux 与 macOS 独立可执行文件（`dist/` 属于构建产物，不纳入版本控制，需要自行构建或从 CI artifact 获取）：
+
+| 产物 | 目标平台 | 说明 |
+| --- | --- | --- |
+| `KeyboardGo.exe` | Windows x64 | 单文件、Windowed 模式 |
+| `KeyboardGo-linux-x86_64` | Ubuntu 24.04 x86_64 | ELF；glibc ≥ 2.34，需 Qt 运行库 |
+| `KeyboardGo-macos-arm64` | macOS Apple Silicon | Mach-O arm64；macOS 14+ |
+| `KeyboardGo-macos-x86_64` | macOS Intel | Mach-O x86_64；macOS 14+ |
+
+所有二进制均**不包含 KataGo 本体与模型**，运行时仍需按下一节配置引擎。Linux 最小系统可安装以下运行库：
+
+```bash
+sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0 libxkbcommon-x11-0
+```
+
+macOS 二进制未做代码签名，首次运行按需 `chmod +x`；如被 Gatekeeper 拦截，需在系统设置中允许或清除隔离属性。
+
+## 配置 KataGo
+
+配置优先级从高到低为：程序内「设置」对话框 → 环境变量 → 默认值。
+
+| 配置项 | 环境变量 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| 可执行文件 | `KATAGO_EXE` | `katago` | 裸命令名会通过 `PATH` 解析 |
+| 模型文件 | `KATAGO_MODEL` | `model.bin.gz` | KataGo 网络权重路径 |
+| 引擎配置 | `KATAGO_CONFIG` | 空 | GTP 配置文件（如 `default_gtp.cfg`） |
+
+也可以直接编辑用户配置文件：
 
 - Windows：`%APPDATA%\KeyboardGo\config.json`
-- 其他系统：`~/.config/KeyboardGo/config.json`
+- Linux / macOS：`~/.config/KeyboardGo/config.json`
 
-当前实验环境已安装 KataGo v1.19.0（Eigen/CPU）与模型 `kata1-b18c384nbt-s9996604416-d4316597426.bin.gz` 到 `%APPDATA%\KeyboardGo\katago\`，并在 `%APPDATA%\KeyboardGo\config.json` 中写入对应的 `executable`、`model_path` 与 `config_path`（`default_gtp.cfg`）。如果启动时看到顶部警告，请按 Space 打开菜单 → 设置… 核对三条路径。
+配置 JSON 示例：
+
+```json
+{
+  "engine": {
+    "executable": "C:\\Users\\your-name\\AppData\\Roaming\\KeyboardGo\\katago\\katago.exe",
+    "model_path": "C:\\Users\\your-name\\AppData\\Roaming\\KeyboardGo\\katago\\model.bin.gz",
+    "config_path": "C:\\Users\\your-name\\AppData\\Roaming\\KeyboardGo\\katago\\default_gtp.cfg",
+    "startup_timeout_s": 10.0,
+    "move_timeout_s": 30.0,
+    "score_timeout_s": 30.0
+  },
+  "board_size": 19,
+  "komi": 7.5,
+  "difficulty": "normal",
+  "theme": "classic"
+}
+```
+
+当前实验环境已将 KataGo v1.19.0（Eigen/CPU）与模型 `kata1-b18c384nbt-s9996604416-d4316597426.bin.gz` 安装到 `%APPDATA%\KeyboardGo\katago\`，并在 `%APPDATA%\KeyboardGo\config.json` 中写入对应路径。如果启动时看到顶部警告，请按 Space 打开菜单 → 设置… 核对路径。
 
 ## 键盘操作
 
@@ -49,9 +119,17 @@ python -m venv .venv
 | Tab | 把焦点切到菜单按钮 |
 | Esc | 关闭菜单 / 取消非法提示 |
 
-顶部菜单栏另提供“对局”菜单（新建/打开/保存/导入 SGF…/导出 SGF…/悔棋/停一手/认输/退出）、“设置”与“帮助”（操作说明）。
+顶部菜单栏另提供「对局」菜单（新建/打开/保存/导入 SGF…/导出 SGF…/悔棋/停一手/认输/退出）、「设置」与「帮助」（操作说明）。
 
-> 具体键位以 `src/keyboard_go/presentation/keyboard_controller.py` 的 `map_key` 为准（测试 `tests/gui/test_gui.py::test_keyboard_mapping_and_context` 覆盖主要映射）。
+> 具体键位以 `src/keyboard_go/presentation/keyboard_controller.py` 的 `map_key` 为准（`tests/gui/test_gui.py::test_keyboard_mapping_and_context` 覆盖主要映射）。
+
+## 对局与存档说明
+
+- **规则**：采用中国规则数子法，默认黑贴 7.5 目；位置超级劫（Positional Superko）为默认劫争规则。
+- **终局**：双方连续 Pass 后进入终局；本地数目计算给出保守死子建议，可在「调整死子」对话框中修正后重算结果。
+- **悔棋**：支持人机成组悔棋，撤销一轮人类落子与 AI 应手。
+- **存档格式**：`.kgsave.json` 保存配置、落子序列、死子标记与终局结果，存档内 `schema_version` 为 1；SGF 导入/导出保留落子、终局结果与棋盘尺寸。
+- **AI 异常处理**：AI 思考超时、KataGo 进程退出/崩溃或返回非法响应时，界面提示错误、回滚本轮人类落子，可重新落子重试。
 
 ## 项目结构与架构
 
@@ -61,7 +139,7 @@ src/
   keyboard_go/
     domain/                    # 纯规则层：棋盘、规则、对局状态、计分（不依赖 GUI/引擎）
     application/               # 应用层：GameSession、GameController、配置契约
-    infrastructure/            # 基础设施层：GTP 客户端、KataGo 引擎适配、JSON 持久化、日志
+    infrastructure/            # 基础设施层：GTP 客户端、KataGo 引擎适配、JSON 持久化、日志、SGF
     presentation/              # 展示层：BoardWidget、键盘控制器、主窗口、对话框
 tests/
   unit/                        # 单元测试（domain/application/infrastructure）
@@ -88,24 +166,33 @@ $env:QT_QPA_PLATFORM = "offscreen"   # 无头环境下跑 GUI 测试
 
 - 独立规则用例位于 `tests/acceptance/independent/*.json`，由 `tests/unit/domain/test_rules_json_cases.py` 加载并参数化执行，运行时不调用被测实现生成期望值。
 - 需要真实 KataGo 的端到端测试标记为 `real_engine`，默认跳过。
+- GUI 测试在无头环境需设置 `QT_QPA_PLATFORM=offscreen`。
 
 ## 打包为独立应用
+
+### Windows
 
 ```powershell
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean KeyboardGo.spec
 ```
 
-产物为 `dist\KeyboardGo.exe`（单文件、Windowed，不包含 KataGo 本体与模型；运行时仍按设置/环境变量/默认路径查找 KataGo）。`build/`、`dist/` 属于构建产物，已由 `.gitignore` 忽略；`KeyboardGo.spec` 保存在仓库中用于复现构建。
+产物为 `dist\KeyboardGo.exe`（单文件、Windowed，不包含 KataGo 本体与模型）。`build/`、`dist/` 已由 `.gitignore` 忽略；`KeyboardGo.spec` 保存在仓库中用于复现构建。
 
 ### Linux / macOS
 
-PyInstaller 不支持从 Windows 交叉编译到 Linux/macOS，因此仓库提供 `.github/workflows/build-cross-platform.yml`，在 GitHub Actions 的三个 runner 上分别构建并通过 offscreen 启动冒烟测试：
+PyInstaller 不支持从 Windows 交叉编译到 Linux/macOS，因此仓库提供 `.github/workflows/build-cross-platform.yml`，在 GitHub Actions 的 `ubuntu-24.04`、`macos-latest`（arm64）、`macos-15-intel`（x86_64）三个 runner 上分别构建，并在 `QT_QPA_PLATFORM=offscreen` 下启动二进制 6 秒做冒烟测试，随后上传 artifact：
 
-- `dist/KeyboardGo-linux-x86_64`：Ubuntu 24.04 x86_64 ELF；需要 glibc ≥ 2.34 与 `libegl1` 等 Qt 运行库（桌面版 Ubuntu 通常已具备；最小系统可执行 `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0 libxkbcommon-x11-0`）。
-- `dist/KeyboardGo-macos-arm64`：Apple Silicon（arm64）Mach-O 可执行文件。
-- `dist/KeyboardGo-macos-x86_64`：Intel（x86_64）Mach-O 可执行文件。
+- `dist/KeyboardGo-linux-x86_64`：Ubuntu 24.04 x86_64 ELF
+- `dist/KeyboardGo-macos-arm64`：Apple Silicon Mach-O
+- `dist/KeyboardGo-macos-x86_64`：Intel Mach-O
 
-macOS 二进制基于 PySide6 6.12.1（wheel 要求 macOS 14+），未做代码签名；首次运行按需 `chmod +x`，如被 Gatekeeper 拦截需在系统设置中允许或清除隔离属性。跨平台产物同样不包含 KataGo 本体与模型。
+## 已知限制
+
+- 二进制不打包 KataGo 与模型，必须另行安装并配置。
+- 本地数目计算对复杂死活采用保守建议，最终结果可能需要用户在「调整死子」中手动修正。
+- 无 KataGo 时只能进行本地规则与终局数目操作，无法进行人机对弈。
+- macOS 构建基于 PySide6 6.12.1（要求 macOS 14+），未签名，不提供公证。
+- 界面文案与文档以中文为主。
 
 ## 文档
 
@@ -113,3 +200,8 @@ macOS 二进制基于 PySide6 6.12.1（wheel 要求 macOS 14+），未做代码�
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：架构设计、分层契约与关键流程
 - [docs/TEST_PLAN.md](docs/TEST_PLAN.md)：测试计划、独立 JSON 用例 schema、验收标准映射
 - [tasklist.md](tasklist.md)：分阶段任务清单与进度
+- [LICENSE](LICENSE)：MIT 开源协议
+
+## 开源协议
+
+本项目采用 [MIT License](LICENSE) 开源，Copyright (c) 2026 owlman。
