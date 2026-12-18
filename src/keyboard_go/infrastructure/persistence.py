@@ -78,6 +78,9 @@ def _parse_config(data: Any) -> AppConfig:
     theme = root.get("theme", "classic")
     if not isinstance(theme, str):
         raise ValueError("theme 必须是字符串")
+    onboarding_completed = root.get("onboarding_completed", False)
+    if not isinstance(onboarding_completed, bool):
+        raise ValueError("onboarding_completed 必须是布尔值")
     return AppConfig(
         engine=EngineConfig(
             executable=Path(executable),
@@ -91,6 +94,7 @@ def _parse_config(data: Any) -> AppConfig:
         board_size=board_size,
         komi=komi,
         theme=theme,
+        onboarding_completed=onboarding_completed,
     )
 
 
@@ -112,6 +116,7 @@ def _config_to_dict(config: AppConfig) -> dict[str, Any]:
         "board_size": config.board_size,
         "komi": config.komi,
         "theme": config.theme,
+        "onboarding_completed": config.onboarding_completed,
     }
 
 

@@ -112,6 +112,7 @@ def main() -> int:
     if not isinstance(app, QApplication):
         raise RuntimeError("QApplication not initialized")
     window.show()
+    window.maybe_show_onboarding()
     window.board.setFocus()
     try:
         return app.exec()

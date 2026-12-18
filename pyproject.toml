@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keyboard-go"
-version = "0.1.0"
+version = "1.0.0"
 description = "Keyboard-only Go desktop game with KataGo AI"
 readme = "README.md"
 license = { file = "LICENSE" }

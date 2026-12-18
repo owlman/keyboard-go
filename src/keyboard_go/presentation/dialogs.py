@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -11,6 +13,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -18,7 +21,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from keyboard_go.application.config import AppConfig, EngineConfig
+from keyboard_go.application.config import (
+    AppConfig,
+    EngineConfig,
+    missing_engine_files,
+)
 from keyboard_go.application.game_session import DEFAULT_DIFFICULTIES, GameConfig
 from keyboard_go.domain.board import Player, Point
 from keyboard_go.domain.game_state import GameResult, GameState
@@ -216,6 +223,13 @@ class SettingsDialog(QDialog):
         if not self.executable_edit.text().strip() or not self.model_edit.text().strip():
             self.error_label.setText("可执行文件和模型路径不能为空")
             return
+        missing = missing_engine_files(self.result_config().engine)
+        if missing:
+            self.error_label.setText(
+                "以下 KataGo 文件不存在或无法访问，请重新选择：\n"
+                + "\n".join(f"• {item}" for item in missing)
+            )
+            return
         super().accept()
 
     def result_config(self) -> AppConfig:
@@ -236,7 +250,126 @@ class SettingsDialog(QDialog):
             board_size=int(self.board_combo.currentData()),
             komi=float(self.komi_spin.value()),
             theme=str(self.theme_combo.currentData()),
+            onboarding_completed=self._initial.onboarding_completed,
         )
+
+
+KATAGO_DOWNLOAD_URL = "https://github.com/lightvector/KataGo/releases"
+
+
+class WelcomeDialog(QDialog):
+    """First-run welcome and KataGo setup guide."""
+
+    def __init__(
+        self,
+        config: AppConfig,
+        parent: QWidget | None = None,
+        open_url: Callable[[str], bool] | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.configure_requested = False
+        self._open_url = open_url or (
+            lambda url: QDesktopServices.openUrl(QUrl(url))
+        )
+        self.setWindowTitle("欢迎使用键盘围棋")
+        self.setModal(True)
+        self.setMinimumWidth(520)
+
+        layout = QVBoxLayout(self)
+        layout.setSpacing(12)
+
+        title = QLabel("欢迎使用键盘围棋")
+        title.setStyleSheet("font-size: 22px; font-weight: 600;")
+        layout.addWidget(title)
+
+        intro = QLabel(
+            "纯键盘操作的桌面围棋：用方向键移动光标、Enter 落子，"
+            "支持 9 / 13 / 19 路棋盘与本地数目计算。"
+            "配置 KataGo 后即可与 AI 对弈。"
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        controls = QLabel(
+            "常用按键：方向键移动 · Enter 落子 · P 停一手 · "
+            "Ctrl+Z 悔棋 · Space 打开菜单 · Esc 取消"
+        )
+        controls.setWordWrap(True)
+        layout.addWidget(controls)
+
+        missing = missing_engine_files(config.engine)
+        self.status_label = QLabel("")
+        self.status_label.setWordWrap(True)
+        if missing:
+            self.status_label.setText(
+                "KataGo 尚未配置，未找到：\n"
+                + "\n".join(f"• {item}" for item in missing)
+            )
+            self.status_label.setStyleSheet(
+                "background-color: #FFF3CD; color: #7A4B00;"
+                " border: 1px solid #F0C36D; border-radius: 4px; padding: 8px;"
+            )
+        else:
+            self.status_label.setText("KataGo 已就绪，可以开始人机对弈。")
+            self.status_label.setStyleSheet(
+                "background-color: #E8F5E9; color: #1B5E20;"
+                " border: 1px solid #A5D6A7; border-radius: 4px; padding: 8px;"
+            )
+        layout.addWidget(self.status_label)
+
+        guide = QLabel(
+            "配置方法：\n"
+            "1. 打开下方下载页，取得对应平台的 KataGo 可执行文件、模型权重和可选配置文件；\n"
+            "2. 点击「配置 KataGo…」，在设置中分别选择可执行文件与模型文件；\n"
+            "3. 保存后顶部警告消失、状态栏显示「AI：就绪」即配置成功。"
+        )
+        guide.setWordWrap(True)
+        layout.addWidget(guide)
+
+        self.help_label = QLabel(f"KataGo 下载页：{KATAGO_DOWNLOAD_URL}")
+        self.help_label.setWordWrap(True)
+        self.help_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        layout.addWidget(self.help_label)
+
+        buttons = QHBoxLayout()
+        self.configure_button = QPushButton(
+            "修改 KataGo 设置…" if not missing else "配置 KataGo…"
+        )
+        self.configure_button.setAutoDefault(False)
+        self.configure_button.clicked.connect(self._request_configure)
+        self.download_button = QPushButton("打开 KataGo 下载页")
+        self.download_button.setAutoDefault(False)
+        self.download_button.clicked.connect(self._open_download_page)
+        self.later_button = QPushButton("稍后再说")
+        self.later_button.setAutoDefault(False)
+        self.later_button.clicked.connect(self.reject)
+        buttons.addWidget(self.configure_button)
+        buttons.addWidget(self.download_button)
+        buttons.addWidget(self.later_button)
+        layout.addLayout(buttons)
+
+        self.setTabOrder(
+            self.configure_button, self.download_button
+        )
+        self.setTabOrder(self.download_button, self.later_button)
+        self.configure_button.setDefault(True)
+        self.configure_button.setFocus()
+
+    def _request_configure(self) -> None:
+        self.configure_requested = True
+        self.accept()
+
+    def _open_download_page(self) -> None:
+        if self._open_url(KATAGO_DOWNLOAD_URL):
+            self.help_label.setText(
+                f"已在浏览器中打开 KataGo 下载页；若未打开，请手动访问：{KATAGO_DOWNLOAD_URL}"
+            )
+        else:
+            self.help_label.setText(
+                f"无法自动打开浏览器，请手动访问：{KATAGO_DOWNLOAD_URL}"
+            )
 
 
 def _row_with_button(edit: QLineEdit, button: QPushButton) -> QWidget:

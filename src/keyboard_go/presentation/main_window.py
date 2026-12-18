@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
@@ -36,6 +37,7 @@ from keyboard_go.presentation.dialogs import (
     GameOverDialog,
     NewGameDialog,
     SettingsDialog,
+    WelcomeDialog,
 )
 from keyboard_go.presentation.keyboard_controller import (
     BoardAction,
@@ -228,6 +230,8 @@ class MainWindow(QMainWindow):
         action = settings_menu.addAction("设置…")
         action.triggered.connect(lambda checked=False: self._open_settings())
         help_menu = self.menuBar().addMenu("帮助")
+        action = help_menu.addAction("首次使用引导…")
+        action.triggered.connect(lambda checked=False: self._show_onboarding_guide())
         action = help_menu.addAction("操作说明")
         action.triggered.connect(
             lambda checked=False: self._show_status(
@@ -410,6 +414,38 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.DialogCode.Accepted:
             return dialog.result_config()
         return None
+
+    def _show_welcome_dialog(self) -> bool:
+        dialog = WelcomeDialog(self._app_config, self)
+        dialog.exec()
+        return dialog.configure_requested
+
+    def maybe_show_onboarding(self) -> bool:
+        """Show the first-run guide once; return whether it was shown."""
+        if self._app_config.onboarding_completed:
+            return False
+        configure = self._show_welcome_dialog()
+        if configure:
+            self._open_settings()
+        self._mark_onboarding_completed()
+        self._refocus_board()
+        return True
+
+    def _show_onboarding_guide(self) -> None:
+        configure = self._show_welcome_dialog()
+        if configure:
+            self._open_settings()
+        self._refocus_board()
+
+    def _mark_onboarding_completed(self) -> None:
+        if self._app_config.onboarding_completed:
+            return
+        self._app_config = replace(self._app_config, onboarding_completed=True)
+        if self._config_store is not None:
+            try:
+                self._config_store.save(self._app_config)
+            except Exception as exc:  # noqa: BLE001
+                self._show_status(f"保存配置失败：{exc}", "error")
 
     def _show_confirm_dialog(self, title: str, message: str) -> bool:
         dialog = ConfirmDialog(self, title=title, message=message)
@@ -609,7 +645,8 @@ class MainWindow(QMainWindow):
                 "AI 引擎尚未配置：未找到 "
                 + "；".join(missing)
                 + "。当前每步落子都会因 AI 无法应手而撤回；"
-                "请按 Space 打开菜单 → 设置… 配置 KataGo 路径。"
+                "请按 Space 打开菜单 → 设置… 配置 KataGo 路径，"
+                "或在「帮助」菜单中打开首次使用引导。"
             )
             self._engine_runtime_error = None
             self._show_error_banner(self._engine_preflight_message, level="warning")

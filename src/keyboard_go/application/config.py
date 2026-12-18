@@ -34,6 +34,7 @@ class AppConfig:
     board_size: int = 9
     komi: float = 7.5
     theme: str = "classic"
+    onboarding_completed: bool = False
 
     def game_config(self, ko_rule: KoRule = KoRule.POSITIONAL_SUPERKO) -> GameConfig:
         return GameConfig(

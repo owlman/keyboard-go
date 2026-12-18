@@ -13,10 +13,12 @@ from keyboard_go.domain.board import Player, Point
 from keyboard_go.infrastructure.persistence import AppConfig, ConfigStore, default_app_config
 from keyboard_go.presentation.board_widget import BoardTheme, BoardWidget, star_points
 from keyboard_go.presentation.dialogs import (
+    KATAGO_DOWNLOAD_URL,
     ConfirmDialog,
     GameOverDialog,
     NewGameDialog,
     SettingsDialog,
+    WelcomeDialog,
 )
 from keyboard_go.presentation.keyboard_controller import (
     BoardAction,
@@ -203,12 +205,74 @@ def test_main_window_undo_resign_new_game_and_dialogs(
     settings_dialog.accept()
     assert "不能为空" in settings_dialog.error_label.text()
     assert settings_dialog.result() != QDialog.DialogCode.Accepted
+    settings_dialog.executable_edit.setText(str(tmp_path / "missing.exe"))
+    settings_dialog.model_edit.setText(str(tmp_path / "missing.bin.gz"))
+    settings_dialog.accept()
+    assert "不存在" in settings_dialog.error_label.text()
+    assert settings_dialog.result() != QDialog.DialogCode.Accepted
 
     confirm_dialog = ConfirmDialog(title="确认", message="测试")
     assert confirm_dialog.windowTitle() == "确认"
 
     over_dialog = GameOverDialog(controller.session.state.result)
     assert over_dialog.windowTitle() == "对局结束"
+
+
+def test_welcome_dialog_and_first_run_onboarding(
+    qtbot, tmp_path: Path, monkeypatch
+) -> None:
+    opened: list[str] = []
+    dialog = WelcomeDialog(
+        default_app_config(),
+        open_url=lambda url: opened.append(url) or True,
+    )
+    qtbot.addWidget(dialog)
+    assert "尚未配置" in dialog.status_label.text()
+    assert "可执行文件" in dialog.status_label.text()
+    dialog.download_button.click()
+    assert opened == [KATAGO_DOWNLOAD_URL]
+    dialog.later_button.click()
+    assert dialog.result() == QDialog.DialogCode.Rejected
+
+    exe = tmp_path / "katago.exe"
+    model = tmp_path / "model.bin.gz"
+    exe.write_bytes(b"x")
+    model.write_bytes(b"x")
+    ready_config = AppConfig(
+        engine=EngineConfig(executable=exe, model_path=model),
+        onboarding_completed=False,
+    )
+    ready_dialog = WelcomeDialog(ready_config)
+    qtbot.addWidget(ready_dialog)
+    assert "已就绪" in ready_dialog.status_label.text()
+    ready_dialog.configure_button.click()
+    assert ready_dialog.configure_requested is True
+    assert ready_dialog.result() == QDialog.DialogCode.Accepted
+
+    # MainWindow 首次启动只引导一次；选择配置时打开设置并落盘完成标记。
+    settings_dialog = SettingsDialog(ready_config)
+    settings_dialog.executable_edit.setText(str(exe))
+    settings_dialog.model_edit.setText(str(model))
+    settings_dialog.accept()
+    assert settings_dialog.result() == QDialog.DialogCode.Accepted
+    assert settings_dialog.result_config().onboarding_completed is False
+
+    engine = FakeEngine([])
+    controller, _, _, _ = make_controller(engine=engine)
+    controller._dispatcher = QtDispatcher()
+    store = ConfigStore(tmp_path / "onboarding-config.json")
+    win = MainWindow(controller, app_config=default_app_config(), config_store=store)
+    monkeypatch.setattr(win, "_show_confirm_dialog", lambda *args, **kwargs: True)
+    qtbot.addWidget(win)
+    monkeypatch.setattr(win, "_show_welcome_dialog", lambda: True)
+    opened_settings: list[bool] = []
+    monkeypatch.setattr(
+        win, "_show_settings_dialog", lambda: opened_settings.append(True) or ready_config
+    )
+    assert win.maybe_show_onboarding() is True
+    assert opened_settings == [True]
+    assert store.load().onboarding_completed is True
+    assert win.maybe_show_onboarding() is False
 
 
 def test_main_window_13_board_input_and_sgf_roundtrip(

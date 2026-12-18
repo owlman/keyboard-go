@@ -1,6 +1,13 @@
 name: Build cross-platform binaries
 
-on: workflow_dispatch
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -8,6 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: windows-latest
+            artifact: KeyboardGo.exe
+            binary: KeyboardGo.exe
           - os: ubuntu-24.04
             artifact: KeyboardGo-linux-x86_64
             binary: KeyboardGo-linux-x86_64
@@ -33,19 +43,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0 libxkbcommon-x11-0
       - name: Build standalone binary
+        shell: bash
         run: |
           python -m PyInstaller --noconfirm --clean KeyboardGo.spec
           ls -la dist
-          test -f dist/KeyboardGo
-          mv dist/KeyboardGo "dist/${{ matrix.binary }}"
-          chmod +x "dist/${{ matrix.binary }}"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            test -f dist/KeyboardGo.exe
+            mv dist/KeyboardGo.exe "dist/${{ matrix.binary }}"
+          else
+            test -f dist/KeyboardGo
+            mv dist/KeyboardGo "dist/${{ matrix.binary }}"
+            chmod +x "dist/${{ matrix.binary }}"
+          fi
           file "dist/${{ matrix.binary }}" || true
           ls -lh "dist/${{ matrix.binary }}"
       - name: Smoke test binary
         shell: bash
         run: |
           export QT_QPA_PLATFORM=offscreen
-          rm -rf "$HOME/.config/KeyboardGo"
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            data_dir="$APPDATA/KeyboardGo"
+            log_file="$data_dir/logs/keyboard-go.log"
+          else
+            data_dir="$HOME/.config/KeyboardGo"
+            log_file="$data_dir/logs/keyboard-go.log"
+          fi
+          rm -rf "$data_dir"
           "./dist/${{ matrix.binary }}" > /tmp/keyboard-go-smoke.log 2>&1 &
           pid=$!
           sleep 6
@@ -55,7 +78,7 @@ jobs:
             wait "$pid" || true
             exit 1
           fi
-          test -f "$HOME/.config/KeyboardGo/logs/keyboard-go.log"
+          test -f "$log_file"
           kill "$pid"
           wait "$pid" || true
           echo "SMOKE_OK ${{ matrix.binary }}"
@@ -65,3 +88,36 @@ jobs:
           name: ${{ matrix.artifact }}
           path: dist/${{ matrix.binary }}
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate checksums and release notes
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum KeyboardGo.exe KeyboardGo-linux-x86_64 KeyboardGo-macos-arm64 KeyboardGo-macos-x86_64 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cd ..
+          tag="${GITHUB_REF_NAME#v}"
+          awk -v tag="$tag" '
+            $0 ~ "^## \\[" tag "\\]" { printing=1 }
+            printing && /^## \[/ && $0 !~ "^## \\[" tag "\\]" { exit }
+            printing { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --title "Keyboard Go ${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md

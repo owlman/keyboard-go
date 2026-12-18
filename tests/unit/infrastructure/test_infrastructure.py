@@ -383,9 +383,11 @@ def test_config_store_and_repository_roundtrip(tmp_path: Path) -> None:
         board_size=13,
         komi=6.5,
         theme="high_contrast",
+        onboarding_completed=True,
     )
     store.save(saved)
     assert store.load() == saved
+    assert store.load().onboarding_completed is True
     # malformed config falls back to defaults
     (tmp_path / "config.json").write_text("{bad json", encoding="utf-8")
     assert store.load().board_size == 9
