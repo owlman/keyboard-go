@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -132,6 +133,45 @@ def test_gtp_client_against_mock_process(tmp_path: Path) -> None:
     client.close()
     with pytest.raises(GtpProcessError):
         GtpClient().start(tmp_path / "missing.exe")
+
+
+def test_gtp_client_uses_no_window_flag_on_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = tmp_path / "mock_gtp_window.py"
+    script.write_text(
+        "\n".join(
+            [
+                "import sys",
+                "for line in sys.stdin:",
+                "    if line.strip() == 'quit':",
+                "        print('= ', flush=True)",
+                "        print('', flush=True)",
+                "        break",
+                "    print('= ok', flush=True)",
+                "    print('', flush=True)",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    captured: dict[str, int] = {}
+    real_popen = subprocess.Popen
+
+    def recording_popen(*args, **kwargs):
+        captured["creationflags"] = kwargs.get("creationflags", 0)
+        return real_popen(*args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", recording_popen)
+    client = GtpClient()
+    client.start(sys.executable, ["-u", str(script)])
+    assert client.send("ping") == "ok"
+    client.close()
+    expected = (
+        getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        if sys.platform == "win32"
+        else 0
+    )
+    assert captured["creationflags"] == expected
 
 
 def test_kata_engine_lifecycle_and_commands(tmp_path: Path) -> None:

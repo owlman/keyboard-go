@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import queue
 import subprocess
 import threading
@@ -10,6 +11,12 @@ from collections.abc import Sequence
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+# Windows windowed 应用没有控制台；启动 KataGo 等控制台子进程时必须显式
+# 禁止创建新控制台窗口，否则用户下棋时桌面会弹出命令行终端。
+_CREATE_NO_WINDOW = (
+    getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+)
 
 
 class GtpError(Exception):
@@ -86,6 +93,7 @@ class GtpClient:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
+                creationflags=_CREATE_NO_WINDOW,
             )
         except OSError as exc:
             raise GtpProcessError(f"无法启动 GTP 进程：{exc}") from exc
