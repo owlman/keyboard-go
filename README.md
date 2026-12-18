@@ -3,8 +3,11 @@
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Qt](https://img.shields.io/badge/Qt-PySide6-41CD52?logo=qt&logoColor=white)](https://doc.qt.io/qtforpython-6/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/owlman/keyboard-go/actions/workflows/ci.yml/badge.svg)](https://github.com/owlman/keyboard-go/actions/workflows/ci.yml)
 
 纯键盘操作的桌面围棋游戏，使用 Python + PySide6 实现，通过 KataGo 引擎提供 AI 对手。项目同时是一次 AI Agent 编程能力验证实验：从需求规格、独立编码到维护迭代，全部过程可追踪、可复现。
+
+源码托管于 [GitHub](https://github.com/owlman/keyboard-go) 与 [Gitee 镜像](https://gitee.com/owlman/keyboard-go)（均为公开仓库；Release 附件与 GHCR 镜像发布在 GitHub）。
 
 ## 功能概览
 
@@ -50,7 +53,7 @@ python3 -m venv .venv
 
 ### 直接下载预构建二进制
 
-[v0.1.0 Release](https://github.com/owlman/keyboard-go/releases/tag/v0.1.0) 提供可直接下载的预构建二进制（`dist/` 属于构建产物，不纳入版本控制；本仓库为私有仓库，下载 Release 资产需要具备仓库访问权限的 GitHub 账号）：
+[v0.1.0 Release](https://github.com/owlman/keyboard-go/releases/tag/v0.1.0) 提供可直接下载的预构建二进制（`dist/` 属于构建产物，不纳入版本控制；Release 资产可匿名下载）：
 
 | 产物 | 目标平台 | 下载 |
 | --- | --- | --- |
@@ -79,17 +82,17 @@ macOS 二进制未做代码签名，首次运行按需 `chmod +x`；如被 Gatek
 
 也可以直接编辑用户配置文件：
 
-- Windows：`%APPDATA%\KeyboardGo\config.json`
+- Windows：用户配置目录下的 `KeyboardGo\config.json`
 - Linux / macOS：`~/.config/KeyboardGo/config.json`
 
-配置 JSON 示例：
+配置 JSON 示例（以下为 Windows 路径写法，Linux / macOS 请替换为实际绝对路径）：
 
 ```json
 {
   "engine": {
-    "executable": "C:\\Users\\your-name\\AppData\\Roaming\\KeyboardGo\\katago\\katago.exe",
-    "model_path": "C:\\Users\\your-name\\AppData\\Roaming\\KeyboardGo\\katago\\model.bin.gz",
-    "config_path": "C:\\Users\\your-name\\AppData\\Roaming\\KeyboardGo\\katago\\default_gtp.cfg",
+    "executable": "C:\\path\\to\\katago.exe",
+    "model_path": "C:\\path\\to\\model.bin.gz",
+    "config_path": "C:\\path\\to\\default_gtp.cfg",
     "startup_timeout_s": 10.0,
     "move_timeout_s": 30.0,
     "score_timeout_s": 30.0
@@ -101,7 +104,11 @@ macOS 二进制未做代码签名，首次运行按需 `chmod +x`；如被 Gatek
 }
 ```
 
-当前实验环境已将 KataGo v1.19.0（Eigen/CPU）与模型 `kata1-b18c384nbt-s9996604416-d4316597426.bin.gz` 安装到 `%APPDATA%\KeyboardGo\katago\`，并在 `%APPDATA%\KeyboardGo\config.json` 中写入对应路径。如果启动时看到顶部警告，请按 Space 打开菜单 → 设置… 核对路径。
+首次使用时，请按以下步骤准备引擎：
+
+1. 从 [KataGo Releases](https://github.com/lightvector/KataGo/releases) 下载对应平台的可执行文件，并按 [KataGo 官方文档](https://github.com/lightvector/KataGo#compiling-and-running-katago) 准备网络权重（`.bin.gz` / `.txt.gz`）与 GTP 配置文件（可参考官方 `default_gtp.cfg`）。
+2. 启动游戏，按 Space 打开菜单 → 设置…，分别填写可执行文件、模型文件与配置文件路径；也可以使用环境变量 `KATAGO_EXE` / `KATAGO_MODEL` / `KATAGO_CONFIG`，或直接编辑上表的 `config.json`。
+3. 返回主界面后确认顶部警告消失、状态栏显示 “AI：就绪” 即配置成功；若仍显示 “AI：未配置”，请核对文件路径是否可访问。
 
 ## 键盘操作
 
@@ -167,6 +174,7 @@ $env:QT_QPA_PLATFORM = "offscreen"   # 无头环境下跑 GUI 测试
 - 独立规则用例位于 `tests/acceptance/independent/*.json`，由 `tests/unit/domain/test_rules_json_cases.py` 加载并参数化执行，运行时不调用被测实现生成期望值。
 - 需要真实 KataGo 的端到端测试标记为 `real_engine`，默认跳过。
 - GUI 测试在无头环境需设置 `QT_QPA_PLATFORM=offscreen`。
+- CI（`.github/workflows/ci.yml`）在 push / pull request 时自动执行 Ruff、mypy 与 pytest；跨平台构建工作流在三个平台上构建二进制并做无头启动冒烟测试。
 
 ## 打包为独立应用
 
@@ -203,14 +211,15 @@ docker run --rm \
   ghcr.io/owlman/keyboard-go:0.1.0
 ```
 
-若 X11 拒绝连接，可在宿主机执行 `xhost +local:docker` 临时放行。镜像为私有包，拉取前需要用具有 `read:packages` 权限的 GitHub 账号登录 `ghcr.io`。Windows/macOS 桌面用户仍建议直接使用 Release 中的原生可执行文件，而不是容器。
+若 X11 拒绝连接，可在宿主机执行 `xhost +local:docker` 临时放行。镜像为公开包，可直接拉取：`docker pull ghcr.io/owlman/keyboard-go:0.1.0`。Windows/macOS 桌面用户仍建议直接使用 Release 中的原生可执行文件，而不是容器。
 
 ## 已知限制
 
-- 二进制不打包 KataGo 与模型，必须另行安装并配置。
+- 二进制不打包 KataGo 与模型，必须另行安装并配置；首次配置步骤见上文「配置 KataGo」。
 - 本地数目计算对复杂死活采用保守建议，最终结果可能需要用户在「调整死子」中手动修正。
 - 无 KataGo 时只能进行本地规则与终局数目操作，无法进行人机对弈。
 - macOS 构建基于 PySide6 6.12.1（要求 macOS 14+），未签名，不提供公证。
+- 当前版本（v0.1.0）仅支持 9 / 13 / 19 路棋盘、中国规则数子与简单 / 普通 / 困难三档 AI 难度；暂不支持读秒、复盘分析与网络对战。
 - 界面文案与文档以中文为主。
 
 ## 文档

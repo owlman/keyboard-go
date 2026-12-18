@@ -353,7 +353,7 @@ tests/
 .\.venv\Scripts\python.exe -m mypy src
 ```
 
-GUI 测试需设置 `$env:QT_QPA_PLATFORM = "offscreen"`（或通过 `conftest.py` 自动设置）。真实 KataGo 联调不属于默认 pytest 套件：使用 `D:/Working/writing/temp/stage_c_real_katago_smoke.py` 并按 `%APPDATA%/KeyboardGo/config.json` 中 `executable` / `model_path` / `config_path` 配置运行。
+GUI 测试需设置 `$env:QT_QPA_PLATFORM = "offscreen"`（或通过 `conftest.py` 自动设置）。真实 KataGo 联调不属于默认 pytest 套件：请通过环境变量 `KATAGO_EXE` / `KATAGO_MODEL` / `KATAGO_CONFIG`，或在用户配置文件（Windows 为 `KeyboardGo/config.json`，Linux / macOS 为 `~/.config/KeyboardGo/config.json`）中配置 `engine` 字段后运行自定义冒烟脚本。
 
 ## 9. 缺陷分级与通过标准
 
