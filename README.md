@@ -48,18 +48,18 @@ python3 -m venv .venv
 
 只运行游戏本身而不需要开发工具时，可将 `".[dev]"` 改为 `"."`。
 
-### 使用预构建二进制
+### 直接下载预构建二进制
 
-在 Windows 上可直接运行 `dist\KeyboardGo.exe`；仓库同时通过 GitHub Actions 生成 Linux 与 macOS 独立可执行文件（`dist/` 属于构建产物，不纳入版本控制，需要自行构建或从 CI artifact 获取）：
+[v0.1.0 Release](https://github.com/owlman/keyboard-go/releases/tag/v0.1.0) 提供可直接下载的预构建二进制（`dist/` 属于构建产物，不纳入版本控制；本仓库为私有仓库，下载 Release 资产需要具备仓库访问权限的 GitHub 账号）：
 
-| 产物 | 目标平台 | 说明 |
+| 产物 | 目标平台 | 下载 |
 | --- | --- | --- |
-| `KeyboardGo.exe` | Windows x64 | 单文件、Windowed 模式 |
-| `KeyboardGo-linux-x86_64` | Ubuntu 24.04 x86_64 | ELF；glibc ≥ 2.34，需 Qt 运行库 |
-| `KeyboardGo-macos-arm64` | macOS Apple Silicon | Mach-O arm64；macOS 14+ |
-| `KeyboardGo-macos-x86_64` | macOS Intel | Mach-O x86_64；macOS 14+ |
+| `KeyboardGo.exe` | Windows x64（单文件 Windowed） | [下载](https://github.com/owlman/keyboard-go/releases/download/v0.1.0/KeyboardGo.exe) |
+| `KeyboardGo-linux-x86_64` | Ubuntu 24.04 x86_64（glibc ≥ 2.34） | [下载](https://github.com/owlman/keyboard-go/releases/download/v0.1.0/KeyboardGo-linux-x86_64) |
+| `KeyboardGo-macos-arm64` | macOS Apple Silicon（macOS 14+） | [下载](https://github.com/owlman/keyboard-go/releases/download/v0.1.0/KeyboardGo-macos-arm64) |
+| `KeyboardGo-macos-x86_64` | macOS Intel（macOS 14+） | [下载](https://github.com/owlman/keyboard-go/releases/download/v0.1.0/KeyboardGo-macos-x86_64) |
 
-所有二进制均**不包含 KataGo 本体与模型**，运行时仍需按下一节配置引擎。Linux 最小系统可安装以下运行库：
+校验文件：[SHA256SUMS.txt](https://github.com/owlman/keyboard-go/releases/download/v0.1.0/SHA256SUMS.txt)。所有二进制均**不包含 KataGo 本体与模型**，运行时仍需按下一节配置引擎。Linux 最小系统可安装以下运行库：
 
 ```bash
 sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0 libxkbcommon-x11-0
@@ -203,7 +203,7 @@ docker run --rm \
   ghcr.io/owlman/keyboard-go:0.1.0
 ```
 
-若 X11 拒绝连接，可在宿主机执行 `xhost +local:docker` 临时放行。镜像为私有包，拉取前需要用具有 `read:packages` 权限的 GitHub 账号登录 `ghcr.io`。Windows/macOS 桌面用户仍建议直接使用原生可执行文件，而不是容器。
+若 X11 拒绝连接，可在宿主机执行 `xhost +local:docker` 临时放行。镜像为私有包，拉取前需要用具有 `read:packages` 权限的 GitHub 账号登录 `ghcr.io`。Windows/macOS 桌面用户仍建议直接使用 Release 中的原生可执行文件，而不是容器。
 
 ## 已知限制
 

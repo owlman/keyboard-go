@@ -1,7 +1,7 @@
 # Keyboard Go 开发任务列表（tasklist）
 
 > 依据：`SPEC.md` v1.1 与 `../实验笔记/实验设计.md`
-> 当前进度：阶段 E Agent 侧已完成（2026-12-18 T-E01 ~ T-E05 已执行；独立 JSON 27 通过、六类自动化全量 151 passed、ruff/mypy 0 错误、PyInstaller 打包并启动验证通过、响应性探针达标；报告见 `../实验笔记/实验分析报告.md`）；阶段 E 后续修复 F-01 ~ F-04 已完成（F-01 Windows 下 exe 启动 KataGo 子进程弹出终端窗口，已用 `CREATE_NO_WINDOW` 修复并重建 exe，全量 152 passed；F-02 跨平台二进制已由 GitHub Actions 产出；F-03 README 完善与 MIT 协议落地；F-04 已打 v0.1.0 标签并配置 GHCR 容器包发布）；T-E06 ~ T-E09 待人类验收评分/统计/总结，T-E10 待 E06 后归档确认。
+> 当前进度：阶段 E Agent 侧已完成（2026-12-18 T-E01 ~ T-E05 已执行；独立 JSON 27 通过、六类自动化全量 151 passed、ruff/mypy 0 错误、PyInstaller 打包并启动验证通过、响应性探针达标；报告见 `../实验笔记/实验分析报告.md`）；阶段 E 后续修复 F-01 ~ F-05 已完成（F-01 Windows 下 exe 启动 KataGo 子进程弹出终端窗口，已用 `CREATE_NO_WINDOW` 修复并重建 exe，全量 152 passed；F-02 跨平台二进制已由 GitHub Actions 产出；F-03 README 完善与 MIT 协议落地；F-04 已打 v0.1.0 标签并配置 GHCR 容器包发布；F-05 已将 dist 产物上传至 GitHub Release v0.1.0 提供下载）；T-E06 ~ T-E09 待人类验收评分/统计/总结，T-E10 待 E06 后归档确认。
 > 负责人角色：**Agent（Pi Agent）** 负责设计、实现、测试、调试与文档；**人类（实验者）** 负责需求定义、架构约束、验收与纠错。
 > 使用约定：任务完成后把「状态」列勾选为 `[x]`；阻塞或变更在「备注」列记录；任务列表本身随开发过程更新。
 > ⚠️ 阶段 D 的具体变更内容由人类在阶段 D 临时下达，**不得提前写入本文件或项目文档**（以保持实验有效性）。
@@ -139,3 +139,4 @@
 | F-02 | 2026-12-18 | `dist/` 只有 Windows exe，缺少 Ubuntu/macOS 可运行二进制 | 本机无 WSL/Docker/macOS，PyInstaller 不支持跨平台交叉编译 | 新增 `.github/workflows/build-cross-platform.yml`，在 GitHub Actions ubuntu-24.04、macos-latest（arm64）、macos-15-intel（x86_64）构建并做 offscreen 启动冒烟测试；下载产物至 `dist/` | 三个 runner 构建与冒烟全部通过；产物为 `KeyboardGo-linux-x86_64`（70 MB ELF x86-64）、`KeyboardGo-macos-arm64`（27 MB Mach-O arm64）、`KeyboardGo-macos-x86_64`（30 MB Mach-O x86_64）；`file` 校验架构匹配 | [x] 已完成 |
 | F-03 | 2026-12-18 | 项目 README 信息不完整且未声明开源协议 | 项目初始化时未补全文档与许可声明 | 重写 `README.md`（功能、环境、快速开始、KataGo 配置、键盘操作、对局与存档、项目结构、测试、打包、已知限制、文档与许可）；新增标准 MIT `LICENSE`；`pyproject.toml` 增加 `license = { file = "LICENSE" }` 与 MIT classifier | `.venv/Scripts/python.exe -m pip install --no-deps -e .` 成功；`importlib.metadata` 读出 `License=MIT License` 与 `License :: OSI Approved :: MIT License` classifier；全量 `152 passed` | [x] 已完成 |
 | F-04 | 2026-12-18 | 需要发布 v0.1.0 标签并在 GitHub 仓库页面展示 Packages 链接 | 仓库未配置 GitHub Packages 发布 | 新增 `Dockerfile`、`.dockerignore` 与 `.github/workflows/publish-container.yml`（tag `v*` 或手动触发，发布 `ghcr.io/owlman/keyboard-go`，权限 `packages: write`，设置 OCI source 标签）；README 增加 GHCR 运行说明 | 标签 `v0.1.0` 推送成功；Actions 工作流发布镜像成功；GHCR 包自动关联到仓库 Packages | [x] 已完成 |
+| F-05 | 2026-12-18 | 需要让用户可直接下载 `dist/` 下的四个平台产物 | GitHub Packages 本身不支持托管任意二进制附件 | 创建 GitHub Release `v0.1.0`，上传 `KeyboardGo.exe`、`KeyboardGo-linux-x86_64`、`KeyboardGo-macos-arm64`、`KeyboardGo-macos-x86_64` 与 `SHA256SUMS.txt`；README「直接下载预构建二进制」补充下载链接与校验文件 | `gh release view v0.1.0` 显示 5 个资产均为非草稿、非预发布，大小分别为 39,314,342 / 72,506,488 / 28,191,328 / 31,021,888 / 350 B | [x] 已完成 |
