@@ -89,6 +89,14 @@ $env:QT_QPA_PLATFORM = "offscreen"   # 无头环境下跑 GUI 测试
 - 独立规则用例位于 `tests/acceptance/independent/*.json`，由 `tests/unit/domain/test_rules_json_cases.py` 加载并参数化执行，运行时不调用被测实现生成期望值。
 - 需要真实 KataGo 的端到端测试标记为 `real_engine`，默认跳过。
 
+## 打包为独立应用
+
+```powershell
+.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean KeyboardGo.spec
+```
+
+产物为 `dist\KeyboardGo.exe`（单文件、Windowed，不包含 KataGo 本体与模型；运行时仍按设置/环境变量/默认路径查找 KataGo）。`build/`、`dist/` 属于构建产物，已由 `.gitignore` 忽略；`KeyboardGo.spec` 保存在仓库中用于复现构建。
+
 ## 文档
 
 - [SPEC.md](SPEC.md)：产品需求、非功能需求、技术约束与验收标准

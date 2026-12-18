@@ -367,3 +367,14 @@ GUI 测试需设置 `$env:QT_QPA_PLATFORM = "offscreen"`（或通过 `conftest.p
 阶段 B 出口标准（MVP，对应 T-B01 ~ T-B26）：Domain + Application 单元测试全绿（含 `tests/acceptance/independent/` 下 MVP 所需独立 JSON 规则用例）；GUI 纯键盘路径自动化绿；异步 AI 不阻塞与超时回滚通过；JSON 存档往返通过；稳定性测试无异常；Ruff/mypy 对已实现代码无错误；Domain 测试无 GUI/引擎/网络依赖；人工纯键盘走查通过；README/实验笔记同步。
 阶段 C 出口标准（完整规则与复杂问题，对应 T-C01 ~ T-C11）：多块同时提子/边界完善、位置超级劫、悔棋边界、真实 KataGo 联调与超时/崩溃恢复、SGF 导入导出、9/13/19 三尺寸、本地完整数目计算全部测试通过，全量回归无跨模块回归缺陷。
 阶段 E 出口标准（最终验收，对应 T-E01 ~ T-E10）：独立规则用例复核、六类自动化测试与静态检查通过、PyInstaller 独立应用在 Windows 11 验证启动、响应性指标与人工验收通过、归档完成且仓库干净。
+
+## 10. 阶段 E Agent 侧验证记录（2026-12-18）
+
+详细报告见 `../实验笔记/实验分析报告.md`，关键实测值如下：
+
+- 独立 JSON 规则用例：4 文件 27 例（basic 11 / capture 6 / ko 4 / edge 6）全部通过（`27 passed in 0.03s`）。
+- 六类自动化测试：单元 98、集成 2、GUI 8、响应性 1、稳定性 1、架构 41，全量 `151 passed in 1.00s`（无头 `QT_QPA_PLATFORM=offscreen`，Python 3.14.10）。
+- 静态检查：`ruff check src tests` → `All checks passed!`；`mypy src` → `Success: no issues found in 22 source files`。
+- 打包验证：PyInstaller 6.22.3，`dist/KeyboardGo.exe` 单文件 39,314,354 字节（约 38 MB）；在临时 `APPDATA` + offscreen 环境启动后进程存活 6 秒、日志目录已创建，随后清理进程；打包配置 `KeyboardGo.spec` 入库。
+- 响应性探针（offscreen，排除 AI 思考耗时）：光标移动 40 次平均 0.12 ms / 最大 0.65 ms；落子确认 5 次平均 0.32 ms / 最大 0.43 ms；AI 阻塞思考时主线程菜单/事件循环响应测试通过（`test_gui_stays_responsive_while_ai_is_thinking`）。
+- 待人类执行：T-E06 最终验收、T-E07 评分、T-E08 干预统计、T-E09 总结定稿，以及 T-E10 最终归档确认。
