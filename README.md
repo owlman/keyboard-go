@@ -186,6 +186,25 @@ PyInstaller 不支持从 Windows 交叉编译到 Linux/macOS，因此仓库提�
 - `dist/KeyboardGo-macos-arm64`：Apple Silicon Mach-O
 - `dist/KeyboardGo-macos-x86_64`：Intel Mach-O
 
+### 容器镜像（GitHub Packages / GHCR）
+
+仓库在推送 `v*` 标签或手动触发时，通过 `.github/workflows/publish-container.yml` 将应用发布为 GitHub Container Registry 镜像，并自动关联到本仓库的 Packages：
+
+- `ghcr.io/owlman/keyboard-go:0.1.0`
+- `ghcr.io/owlman/keyboard-go:latest`
+
+镜像基于 Debian Bookworm + Python 3.12，内置 Qt/XCB 运行库；适用于 Linux 桌面环境通过 X11 共享显示运行，需要挂载本机 KataGo 目录并在配置中指向容器内路径：
+
+```bash
+docker run --rm \
+  -e DISPLAY="$DISPLAY" \
+  -v /tmp/.X11-unix:/tmp/.X11-unix \
+  -v "$HOME/.config/KeyboardGo:/root/.config/KeyboardGo" \
+  ghcr.io/owlman/keyboard-go:0.1.0
+```
+
+若 X11 拒绝连接，可在宿主机执行 `xhost +local:docker` 临时放行。镜像为私有包，拉取前需要用具有 `read:packages` 权限的 GitHub 账号登录 `ghcr.io`。Windows/macOS 桌面用户仍建议直接使用原生可执行文件，而不是容器。
+
 ## 已知限制
 
 - 二进制不打包 KataGo 与模型，必须另行安装并配置。
