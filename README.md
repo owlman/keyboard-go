@@ -97,6 +97,16 @@ $env:QT_QPA_PLATFORM = "offscreen"   # 无头环境下跑 GUI 测试
 
 产物为 `dist\KeyboardGo.exe`（单文件、Windowed，不包含 KataGo 本体与模型；运行时仍按设置/环境变量/默认路径查找 KataGo）。`build/`、`dist/` 属于构建产物，已由 `.gitignore` 忽略；`KeyboardGo.spec` 保存在仓库中用于复现构建。
 
+### Linux / macOS
+
+PyInstaller 不支持从 Windows 交叉编译到 Linux/macOS，因此仓库提供 `.github/workflows/build-cross-platform.yml`，在 GitHub Actions 的三个 runner 上分别构建并通过 offscreen 启动冒烟测试：
+
+- `dist/KeyboardGo-linux-x86_64`：Ubuntu 24.04 x86_64 ELF；需要 glibc ≥ 2.34 与 `libegl1` 等 Qt 运行库（桌面版 Ubuntu 通常已具备；最小系统可执行 `sudo apt install libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxcb-cursor0 libxkbcommon-x11-0`）。
+- `dist/KeyboardGo-macos-arm64`：Apple Silicon（arm64）Mach-O 可执行文件。
+- `dist/KeyboardGo-macos-x86_64`：Intel（x86_64）Mach-O 可执行文件。
+
+macOS 二进制基于 PySide6 6.12.1（wheel 要求 macOS 14+），未做代码签名；首次运行按需 `chmod +x`，如被 Gatekeeper 拦截需在系统设置中允许或清除隔离属性。跨平台产物同样不包含 KataGo 本体与模型。
+
 ## 文档
 
 - [SPEC.md](SPEC.md)：产品需求、非功能需求、技术约束与验收标准
