@@ -7,6 +7,7 @@
 ### 文档
 
 - 新增英文版 [README_EN.md](README_EN.md)，中英文 README 顶部互链，方便国际用户了解产品用途、下载与首次启动引导。
+- 新增英文版项目文档：`SPEC_EN.md` 与 `docs/ARCHITECTURE_EN.md`、`docs/TEST_PLAN_EN.md`、`docs/DEVELOPMENT_PLAN_EN.md`、`docs/REQUIREMENTS_EN.md`、`docs/RELEASE_EN.md`、`docs/AGENT_DEVELOPMENT_REPORT_EN.md`；中英文 README 文档索引均已补充对应链接。
 
 ## [1.0.0] - 2026-12-18
 

@@ -241,18 +241,33 @@ docker run --rm \
 - 无 KataGo 时只能进行本地规则与终局数目操作，无法进行人机对弈。
 - macOS 构建基于 PySide6 6.12.1（要求 macOS 14+），未签名，不提供公证。
 - 当前版本（v1.0.0）仅支持 9 / 13 / 19 路棋盘、中国规则数子与简单 / 普通 / 困难三档 AI 难度；暂不支持读秒、复盘分析与网络对战。
-- 界面文案与文档以中文为主。
+- 界面文案以中文为主，文档提供中英文版本。
 
 ## 文档
+
+### 中文文档
 
 - [CHANGELOG.md](CHANGELOG.md)：版本更新日志
 - [SPEC.md](SPEC.md)：产品需求、非功能需求、技术约束与验收标准
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：架构设计、分层契约与关键流程
 - [docs/TEST_PLAN.md](docs/TEST_PLAN.md)：测试计划、独立 JSON 用例 schema、验收标准映射
+- [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md)：分阶段开发计划、里程碑与风险
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)：需求分析与澄清问题记录
 - [docs/RELEASE.md](docs/RELEASE.md)：版本发布流程、下载入口与校验说明
 - [docs/AGENT_DEVELOPMENT_REPORT.md](docs/AGENT_DEVELOPMENT_REPORT.md)：开发背景与 Agent 编程能力验证实验记录
 - [tasklist.md](tasklist.md)：分阶段任务清单与进度
 - [LICENSE](LICENSE)：MIT 开源协议
+
+### English Documentation
+
+- [SPEC_EN.md](SPEC_EN.md): product requirements, non-functional requirements, technical constraints, and acceptance criteria
+- [docs/ARCHITECTURE_EN.md](docs/ARCHITECTURE_EN.md): architecture design, layering contracts, and key flows
+- [docs/TEST_PLAN_EN.md](docs/TEST_PLAN_EN.md): test plan, independent JSON case schema, and acceptance mapping
+- [docs/DEVELOPMENT_PLAN_EN.md](docs/DEVELOPMENT_PLAN_EN.md): phased development plan, milestones, and risks
+- [docs/REQUIREMENTS_EN.md](docs/REQUIREMENTS_EN.md): requirements analysis and clarification records
+- [docs/RELEASE_EN.md](docs/RELEASE_EN.md): release process, download links, and checksum verification
+- [docs/AGENT_DEVELOPMENT_REPORT_EN.md](docs/AGENT_DEVELOPMENT_REPORT_EN.md): development background and Agent programming experiment report
+- [README_EN.md](README_EN.md): English README
 
 ## 开源协议
 

@@ -241,18 +241,33 @@ If X11 rejects the connection, try `xhost +local:docker` temporarily on the host
 - Without KataGo, you can still use local rules and end-of-game scoring, but not human-vs-AI play.
 - macOS builds use PySide6 6.12.1 (macOS 14+), are unsigned, and are not notarized.
 - Version v1.0.0 supports 9×9 / 13×13 / 19×19 boards, Chinese area scoring, and three AI levels; byo-yomi, game review/analysis, and online play are not supported yet.
-- The application UI is currently in Chinese; documentation includes English and Chinese READMEs.
+- The application UI is currently in Chinese; documentation is available in both English and Chinese.
 
 ## Documentation
 
+### English Documentation
+
 - [CHANGELOG.md](CHANGELOG.md): release notes
-- [SPEC.md](SPEC.md): product requirements, non-functional requirements, technical constraints, acceptance criteria (Chinese)
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): architecture, layering contracts, and key flows (Chinese)
-- [docs/TEST_PLAN.md](docs/TEST_PLAN.md): test plan, independent JSON case schema, acceptance mapping (Chinese)
-- [docs/RELEASE.md](docs/RELEASE.md): release process, download links, and checksum verification (Chinese)
-- [docs/AGENT_DEVELOPMENT_REPORT.md](docs/AGENT_DEVELOPMENT_REPORT.md): development background and Agent programming experiment report (Chinese)
-- [tasklist.md](tasklist.md): phased task list and progress (Chinese)
+- [SPEC_EN.md](SPEC_EN.md): product requirements, non-functional requirements, technical constraints, and acceptance criteria
+- [docs/ARCHITECTURE_EN.md](docs/ARCHITECTURE_EN.md): architecture design, layering contracts, and key flows
+- [docs/TEST_PLAN_EN.md](docs/TEST_PLAN_EN.md): test plan, independent JSON case schema, and acceptance mapping
+- [docs/DEVELOPMENT_PLAN_EN.md](docs/DEVELOPMENT_PLAN_EN.md): phased development plan, milestones, and risks
+- [docs/REQUIREMENTS_EN.md](docs/REQUIREMENTS_EN.md): requirements analysis and clarification records
+- [docs/RELEASE_EN.md](docs/RELEASE_EN.md): release process, download links, and checksum verification
+- [docs/AGENT_DEVELOPMENT_REPORT_EN.md](docs/AGENT_DEVELOPMENT_REPORT_EN.md): development background and Agent programming experiment report
 - [LICENSE](LICENSE): MIT license
+
+### Chinese Documentation
+
+- [README.md](README.md): Chinese README
+- [SPEC.md](SPEC.md): product requirements, non-functional requirements, technical constraints, acceptance criteria
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): architecture design, layering contracts, and key flows
+- [docs/TEST_PLAN.md](docs/TEST_PLAN.md): test plan, independent JSON case schema, and acceptance mapping
+- [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md): phased development plan, milestones, and risks
+- [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md): requirements analysis and clarification records
+- [docs/RELEASE.md](docs/RELEASE.md): release process, download links, and checksum verification
+- [docs/AGENT_DEVELOPMENT_REPORT.md](docs/AGENT_DEVELOPMENT_REPORT.md): development background and Agent programming experiment report
+- [tasklist.md](tasklist.md): phased task list and progress
 
 ## License
 
