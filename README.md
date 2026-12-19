@@ -1,5 +1,7 @@
 # keyboard-go
 
+[English](README_EN.md) | [简体中文](README.md)
+
 [![CI](https://github.com/owlman/keyboard-go/actions/workflows/ci.yml/badge.svg)](https://github.com/owlman/keyboard-go/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/owlman/keyboard-go)](https://github.com/owlman/keyboard-go/releases)
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)

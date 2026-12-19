@@ -2,6 +2,12 @@
 
 本项目的正式版本与更新内容遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格，版本号遵循语义化版本。
 
+## [Unreleased]
+
+### 文档
+
+- 新增英文版 [README_EN.md](README_EN.md)，中英文 README 顶部互链，方便国际用户了解产品用途、下载与首次启动引导。
+
 ## [1.0.0] - 2026-12-18
 
 首个正式发布版本。
